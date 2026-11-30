@@ -23,7 +23,7 @@ export async function loginPandit(mobile: string, password: string) {
     throw ApiError.unauthorized("Incorrect mobile number or password.");
   }
   if (pandit.accountStatus !== "active") {
-    throw ApiError.forbidden("This account has been deactivated. Please contact Pujari Dekho support.");
+    throw ApiError.forbidden("This account has been deactivated. Please contact PujariDekho support.");
   }
 
   const isValid = await bcrypt.compare(password, pandit.passwordHash);

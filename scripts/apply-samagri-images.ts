@@ -81,6 +81,10 @@ const PRODUCT_IMAGES: Record<string, string[]> = {
   // Wikimedia Commons photos — credited on /image-credits
   "5-mukhi-rudraksha-mala-108-beads": ["/products/rudraksha-mala-108.jpg"],
   "original-5-mukhi-rudraksha-single-bead": ["/products/rudraksha-single-bead.jpg"],
+  // Replace the shared stock photo (audit tasks 15/16) with distinct product photos.
+  "sandalwood-agarbatti-pack": ["/samagri/agarbatti.jpg"],
+  "premium-dhoop-batti-pack": ["/samagri/dhoop.jpg"],
+  "ganesh-sthapana-samagri-kit": ["/samagri/ganesh-visarjan-kit-eco-friendly.jpg"],
 };
 
 const NEW_PRODUCTS = [

@@ -68,7 +68,7 @@ export function renderHomeLeadEmail(input: HomeLeadEmailInput): string {
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                   <tr>
                     <td style="font-family:${HEADING_FONT};font-size:22px;font-weight:700;color:#efd6a0;">
-                      🪔 Pujari Dekho
+                      🪔 PujariDekho
                     </td>
                     <td align="right">
                       <table role="presentation" cellpadding="0" cellspacing="0" align="right">

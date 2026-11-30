@@ -37,7 +37,7 @@ const PACKAGES: Record<string, { features: string[]; panditCount: number }> = {
 
 await mongoose.connect(process.env.MONGODB_URI!);
 const col = mongoose.connection.db!.collection("poojas");
-const pooja = await col.findOne({ slug: "grah-pravesh-puja" });
+const pooja = await col.findOne({ slug: { $in: ["griha-pravesh-puja", "grah-pravesh-puja"] } });
 if (!pooja) throw new Error("grah-pravesh-puja not found");
 const packages = (pooja.packages ?? []).map((p: { name: string; price: number; features?: string[]; panditCount?: number }) => {
   const next = PACKAGES[p.name];

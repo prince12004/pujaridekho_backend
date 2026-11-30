@@ -385,7 +385,7 @@ export async function payDues(panditId: string, amount: number, method: string, 
       paid_at: deposit.paidAt.toISOString(),
     },
     dues: refreshedDues,
-    message: "Payment received by Pujari Dekho.",
+    message: "Payment received by PujariDekho.",
   };
 }
 

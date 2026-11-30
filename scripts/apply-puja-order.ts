@@ -9,7 +9,8 @@ config({ override: true });
 const apply = process.argv.includes("--apply");
 
 const ORDER = [
-  "grah-pravesh-puja", //        requested #1
+  "griha-pravesh-puja", //       requested #1 (renamed from grah-pravesh-puja)
+  "grah-pravesh-puja", //        old slug, if the rename has not run yet
   "office-shop-puja", //         requested #2
   "bhoomi-pujan", //             requested #3
   "satyanarayan-katha", //       Purnima (24 Dec, 23 Jan), New Year — highest year-round demand

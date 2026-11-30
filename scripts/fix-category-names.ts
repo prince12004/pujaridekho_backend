@@ -13,4 +13,11 @@ for (const c of await col.find({ name: /Puja's|Pooja's/ }).toArray()) {
   console.log(`${apply ? "APPLY" : "DRY  "} ${c.name} -> ${name}`);
   if (apply) await col.updateOne({ _id: c._id }, { $set: { name, updatedAt: new Date() } });
 }
+// Brand name consistency (audit task 8): the app update message stored in Settings.
+const settings = await mongoose.connection.db!.collection("settings").findOne({});
+const msg = settings?.app?.updateMessage as string | undefined;
+if (msg && msg.includes("Pujari Dekho")) {
+  console.log(`${apply ? "APPLY" : "DRY  "} settings.app.updateMessage -> PujariDekho`);
+  if (apply) await mongoose.connection.db!.collection("settings").updateOne({ _id: settings!._id }, { $set: { "app.updateMessage": msg.replace(/Pujari Dekho/g, "PujariDekho") } });
+}
 await mongoose.disconnect();

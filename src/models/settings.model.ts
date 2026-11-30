@@ -26,7 +26,7 @@ const appSettingsSchema = new Schema(
   {
     android: { type: appPlatformSchema, default: () => ({}) },
     ios: { type: appPlatformSchema, default: () => ({}) },
-    updateMessage: { type: String, default: "A new version of Pujari Dekho is available." },
+    updateMessage: { type: String, default: "A new version of PujariDekho is available." },
   },
   { _id: false },
 );

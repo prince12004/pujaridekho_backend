@@ -334,7 +334,7 @@ export function streamInvoicePdf(res: Response, invoice: InvoicePdfData) {
   cursorY += 20;
   const sigWidth = pageWidth * 0.32;
   const sigX = right - sigWidth;
-  doc.fillColor(BRAND_PURPLE).font("Helvetica-Bold").fontSize(9.5).text("For Pujari Dekho", sigX, cursorY, { width: sigWidth, align: "center" });
+  doc.fillColor(BRAND_PURPLE).font("Helvetica-Bold").fontSize(9.5).text("For PujariDekho", sigX, cursorY, { width: sigWidth, align: "center" });
   doc.moveTo(sigX + 10, cursorY + 38).lineTo(sigX + sigWidth - 10, cursorY + 38).lineWidth(0.75).strokeColor(BORDER).stroke();
   doc.fillColor(TEXT_MUTED).font("Helvetica").fontSize(8).text("Authorized Signatory", sigX, cursorY + 42, { width: sigWidth, align: "center" });
 
@@ -342,7 +342,7 @@ export function streamInvoicePdf(res: Response, invoice: InvoicePdfData) {
     .fillColor(BRAND_PURPLE)
     .font("Helvetica-Bold")
     .fontSize(10)
-    .text("Thank you for choosing Pujari Dekho!", left, cursorY, { width: sigX - left - 10 });
+    .text("Thank you for choosing PujariDekho!", left, cursorY, { width: sigX - left - 10 });
 
   // ---- Footer ----
   const footerY = doc.page.height - doc.page.margins.bottom - 26;
@@ -351,7 +351,7 @@ export function streamInvoicePdf(res: Response, invoice: InvoicePdfData) {
     .fillColor(TEXT_MUTED)
     .font("Helvetica")
     .fontSize(7.5)
-    .text("Pujari Dekho — Verified Pandits, Trusted Rituals", left, footerY + 7, { width: pageWidth, align: "center" })
+    .text("PujariDekho — Verified Pandits, Trusted Rituals", left, footerY + 7, { width: pageWidth, align: "center" })
     .text("This is a computer-generated invoice and does not require a physical signature.", left, footerY + 18, {
       width: pageWidth,
       align: "center",
