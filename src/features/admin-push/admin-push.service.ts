@@ -65,17 +65,13 @@ export async function sendPushCampaign(input: PushCampaignInput, admin: { id: st
   const tokens = (await DeviceModel.find(input.audience.type === "all" ? {} : { customer: { $in: ids } }).select("token").lean()).map(
     (d) => d.token,
   );
-  const result = await sendPushToTokens(
-    tokens,
-    {
-      type: "offer",
-      title: input.title,
-      message: input.message,
-      link: input.link,
-      imageUrl: input.imageUrl,
-    },
-    "user",
-  );
+  const result = await sendPushToTokens(tokens, {
+    type: "offer",
+    title: input.title,
+    message: input.message,
+    link: input.link,
+    imageUrl: input.imageUrl,
+  });
 
   return PushCampaignModel.create({
     audience: {
@@ -103,7 +99,7 @@ export async function listPushCampaigns(page = 1, limit = 20) {
     PushCampaignModel.find().sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     PushCampaignModel.countDocuments(),
   ]);
-  return { items, total, page, limit, totalPages: Math.ceil(total / limit), pushConfigured: isPushConfigured("user") };
+  return { items, total, page, limit, totalPages: Math.ceil(total / limit), pushConfigured: isPushConfigured() };
 }
 
 /** Customer search for the "One customer" audience (by mobile or name). */
