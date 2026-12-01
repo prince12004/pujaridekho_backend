@@ -12,6 +12,7 @@ import {
   getNotifications,
   getProfile,
   getRatings,
+  getReviews,
   postAvailability,
   postBookingComplete,
   postBookingExtraAmount,
@@ -21,6 +22,9 @@ import {
   postBookingReached,
   postBookingReachedOtp,
   postBookingStart,
+  postDevice,
+  postDeviceUnregister,
+  postNotificationsRead,
   postPayDues,
 } from "./pandit-app.controller.js";
 
@@ -51,4 +55,10 @@ panditAppRouter.post("/dues/pay", postPayDues);
 panditAppRouter.get("/deposits", getDeposits);
 
 panditAppRouter.get("/notifications", getNotifications);
+panditAppRouter.post("/notifications/read", postNotificationsRead);
 panditAppRouter.get("/ratings", getRatings);
+panditAppRouter.get("/reviews", getReviews);
+
+// Push notifications (FCM device tokens)
+panditAppRouter.post("/devices", postDevice);
+panditAppRouter.post("/devices/unregister", postDeviceUnregister);

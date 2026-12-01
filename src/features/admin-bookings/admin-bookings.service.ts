@@ -261,7 +261,9 @@ export async function createOfflineBooking(input: OfflineBookingInput, adminId: 
     panditExecution: { reachedOtpHash: reachedOtp.hash, reachedOtpPlain: reachedOtp.plain },
   };
 
-  return createBookingWithUniqueId(doc);
+  const created = await createBookingWithUniqueId(doc);
+  if (input.pandit) await notifyBookingEvent(created, "pandit_assigned");
+  return created;
 }
 
 export async function updateBookingStatus(id: string, status: string, note: string | undefined, adminId: string) {

@@ -3,6 +3,7 @@ import { FestivalModel } from "../models/festival.model.js";
 import { PanditModel } from "../models/pandit.model.js";
 import { PoojaModel } from "../models/pooja.model.js";
 import { notifyCustomer } from "./notify-customer.js";
+import { bookingWhen, notifyPandit } from "./notify-pandit.js";
 
 // Customer notifications (in-app + push) for every booking and order event,
 // with the wording agreed with the app team. Links use website paths; the app
@@ -92,9 +93,20 @@ export async function notifyBookingEvent(
   extra: { amount?: number; newDate?: Date | null } = {},
 ) {
   try {
+    const pooja = await poojaName(booking);
+    // The assigned pandit gets "New puja booking" in the pandit app (in-app + push).
+    const assignedPandit = refId(booking.pandit);
+    if (event === "pandit_assigned" && assignedPandit) {
+      await notifyPandit({
+        pandit: assignedPandit,
+        type: "new_booking",
+        title: "New puja booking",
+        body: `${pooja}${bookingWhen(booking.poojaDate, booking.poojaTime)}`,
+        booking: String(booking._id),
+      });
+    }
     const customer = refId(booking.customer);
     if (!customer) return;
-    const pooja = await poojaName(booking);
     const date = formatPoojaDate(booking.poojaDate);
     const id = booking.bookingId;
     let title = "";

@@ -7,6 +7,7 @@ import { ReviewModel } from "../../models/review.model.js";
 import { BookingModel, type BookingDocument } from "../../models/booking.model.js";
 import { PanditDepositModel } from "../../models/pandit-deposit.model.js";
 import { PanditNotificationModel } from "../../models/pandit-notification.model.js";
+import { PanditDeviceModel } from "../../models/pandit-device.model.js";
 import {
   extraAssetsTotalOf,
   grandTotalOf,
@@ -21,8 +22,9 @@ type BookingDoc = HydratedDocument<BookingDocument>;
 
 const ACTIVE_STATUSES_EXCLUDED = ["pandit_assignment_pending"];
 
+/** Same Indian calendar day (the server runs in UTC). */
 function isSameDay(a: Date, b: Date) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  return istDayKey(a) === istDayKey(b);
 }
 
 async function getOwnedPandit(panditId: string) {
@@ -34,6 +36,17 @@ async function getOwnedPandit(panditId: string) {
 async function getOwnedBooking(panditId: string, bookingId: string) {
   const booking = await BookingModel.findOne({ _id: bookingId, pandit: panditId });
   if (!booking) throw ApiError.notFound("Booking not found.");
+  return booking;
+}
+
+const CLOSED_STATUSES = ["cancelled", "refunded"];
+
+/** A booking the pandit may still act on (reach / start / pay / complete). */
+async function getActionableBooking(panditId: string, bookingId: string) {
+  const booking = await getOwnedBooking(panditId, bookingId);
+  if (CLOSED_STATUSES.includes(booking.status)) {
+    throw new ApiError(422, "This booking has been cancelled.");
+  }
   return booking;
 }
 
@@ -146,7 +159,7 @@ async function ensureNoOverdue(panditId: string) {
 }
 
 export async function sendReachedOtp(panditId: string, bookingId: string) {
-  const booking = await getOwnedBooking(panditId, bookingId);
+  const booking = await getActionableBooking(panditId, bookingId);
   if (booking.panditExecution?.reachedAt) {
     throw new ApiError(422, "You have already marked this location as reached.");
   }
@@ -164,7 +177,7 @@ export async function sendReachedOtp(panditId: string, bookingId: string) {
 const MASTER_REACHED_OTP = "1234";
 
 export async function markReached(panditId: string, bookingId: string, otp: string, lat?: number, lng?: number) {
-  const booking = await getOwnedBooking(panditId, bookingId);
+  const booking = await getActionableBooking(panditId, bookingId);
   if (booking.panditExecution?.reachedAt) {
     throw new ApiError(422, "You have already marked this location as reached.");
   }
@@ -185,7 +198,7 @@ export async function markReached(panditId: string, bookingId: string, otp: stri
 }
 
 export async function startPuja(panditId: string, bookingId: string) {
-  const booking = await getOwnedBooking(panditId, bookingId);
+  const booking = await getActionableBooking(panditId, bookingId);
   if (!booking.panditExecution?.reachedAt) {
     throw new ApiError(422, "Mark yourself as reached before starting the puja.");
   }
@@ -216,7 +229,7 @@ export async function uploadBookingImages(panditId: string, bookingId: string, f
 }
 
 export async function submitExtraAmount(panditId: string, bookingId: string, amount: number, reason: string) {
-  const booking = await getOwnedBooking(panditId, bookingId);
+  const booking = await getActionableBooking(panditId, bookingId);
   if (booking.panditExecution?.paymentMethod) {
     throw new ApiError(422, "Payment is already recorded for this booking.");
   }
@@ -232,7 +245,7 @@ export async function submitExtraAssets(
   bookingId: string,
   assets: { name: string; quantity: number; unit_price: number }[],
 ) {
-  const booking = await getOwnedBooking(panditId, bookingId);
+  const booking = await getActionableBooking(panditId, bookingId);
   if (booking.panditExecution?.paymentMethod) {
     throw new ApiError(422, "Payment is already recorded for this booking.");
   }
@@ -251,7 +264,10 @@ export async function submitExtraAssets(
 }
 
 export async function submitPayment(panditId: string, bookingId: string, method: string, collectedAmount: number) {
-  const booking = await getOwnedBooking(panditId, bookingId);
+  const booking = await getActionableBooking(panditId, bookingId);
+  if (booking.panditExecution?.paymentMethod) {
+    throw new ApiError(422, "Payment is already recorded for this booking.");
+  }
   const normalizedMethod = method?.toLowerCase() === "online" ? "online" : "cash";
   if (normalizedMethod === "cash" && !(collectedAmount > 0)) {
     throw new ApiError(422, "Enter a valid collected amount.");
@@ -267,12 +283,15 @@ export async function submitPayment(panditId: string, bookingId: string, method:
 }
 
 export async function completeBooking(panditId: string, bookingId: string) {
-  const booking = await getOwnedBooking(panditId, bookingId);
+  const booking = await getActionableBooking(panditId, bookingId);
   if (!booking.panditExecution?.startedAt) {
     throw new ApiError(422, "Start the puja before completing it.");
   }
   if (!booking.panditExecution?.paymentMethod) {
     throw new ApiError(422, "Record payment before completing the booking.");
+  }
+  if (booking.panditExecution?.completedAt) {
+    throw new ApiError(422, "This puja is already marked as completed.");
   }
 
   booking.panditExecution!.completedAt = new Date();
@@ -404,16 +423,65 @@ export async function listDeposits(panditId: string) {
 // ---------------- DASHBOARD / EARNINGS / RATINGS ----------------
 
 async function ratingBreakdown(panditId: string) {
-  const [pandit, reviews] = await Promise.all([
-    getOwnedPandit(panditId),
-    ReviewModel.find({ entityType: "pandit", entityId: panditId, status: "approved" }).select("rating"),
-  ]);
+  const reviews = await ReviewModel.find({ entityType: "pandit", entityId: panditId, status: "approved" }).select("rating");
   const starCounts: Record<string, number> = { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 };
+  let sum = 0;
   for (const r of reviews) {
+    sum += r.rating;
     const key = String(Math.round(r.rating));
     if (starCounts[key] !== undefined) starCounts[key] += 1;
   }
-  return { average: pandit.rating ?? 0, total_reviews: reviews.length, star_counts: starCounts };
+  // Average of approved reviews only (not the admin-editable Pandit.rating field).
+  const average = reviews.length ? Math.round((sum / reviews.length) * 10) / 10 : 0;
+  return { average, total_reviews: reviews.length, star_counts: starCounts };
+}
+
+/** "Rahul Sharma" → "Rahul S." */
+function maskName(name?: string | null) {
+  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "Customer";
+  return parts.length === 1 ? parts[0] : `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
+}
+
+/** Approved reviews of this pandit, newest first, optionally only one star rating. */
+export async function listReviews(panditId: string, opts: { rating?: number; page: number; limit: number }) {
+  const filter: Record<string, unknown> = { entityType: "pandit", entityId: panditId, status: "approved" };
+  // Ratings are whole stars, but match the same rounding the star counts use.
+  if (opts.rating) filter.rating = { $gte: opts.rating - 0.5, $lt: opts.rating + 0.5 };
+
+  const [reviews, total, summary] = await Promise.all([
+    ReviewModel.find(filter).sort({ createdAt: -1 }).skip((opts.page - 1) * opts.limit).limit(opts.limit).lean(),
+    ReviewModel.countDocuments(filter),
+    ratingBreakdown(panditId),
+  ]);
+
+  // Only bookings of this pandit are linked, so a row never opens someone else's booking.
+  const bookingIds = reviews.map((r) => r.booking).filter(Boolean);
+  const bookings = bookingIds.length
+    ? await BookingModel.find({ _id: { $in: bookingIds }, pandit: panditId }).select("package pooja").populate("pooja", "name").lean()
+    : [];
+  const byId = new Map(bookings.map((b) => [String(b._id), b]));
+
+  return {
+    items: reviews.map((r) => {
+      const b = r.booking ? byId.get(String(r.booking)) : undefined;
+      const pujaName = (b?.pooja as { name?: string } | undefined)?.name || b?.package?.name || null;
+      return {
+        id: String(r._id),
+        booking_id: b ? String(b._id) : null,
+        puja_name: pujaName,
+        puja_type: pujaName,
+        rating: r.rating,
+        comment: r.comment ?? "",
+        customer_name: maskName(r.customerName),
+        created_at: (r.createdAt as Date).toISOString(),
+      };
+    }),
+    page: opts.page,
+    limit: opts.limit,
+    total,
+    summary,
+  };
 }
 
 export async function getRatings(panditId: string) {
@@ -495,20 +563,66 @@ export async function getDashboard(panditId: string) {
   };
 }
 
-export async function getEarnings(panditId: string, range?: string) {
+// Days are Indian calendar days (IST), whatever the server's timezone.
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const istDayKey = (d: Date) => new Date(d.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
+/** Midnight IST of a YYYY-MM-DD day, as a UTC instant. */
+const istMidnight = (key: string) => new Date(Date.parse(`${key}T00:00:00Z`) - IST_OFFSET_MS);
+const addDays = (key: string, n: number) => new Date(Date.parse(`${key}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+export const EARNINGS_RANGES = ["7d", "month", "last_month", "3months", "custom"] as const;
+
+/** First and last IST day (inclusive) of an earnings range. */
+export function earningsRangeDays(range: string | undefined, from?: string, to?: string): { first: string; last: string } {
+  const today = istDayKey(new Date());
+  switch (range ?? "7d") {
+    case "7d":
+    case "week":
+      return { first: addDays(today, -6), last: today };
+    case "month": // this calendar month so far
+      return { first: `${today.slice(0, 7)}-01`, last: today };
+    case "last_month": {
+      // the whole previous calendar month
+      const firstOfThis = `${today.slice(0, 7)}-01`;
+      const lastOfPrev = addDays(firstOfThis, -1);
+      return { first: `${lastOfPrev.slice(0, 7)}-01`, last: lastOfPrev };
+    }
+    case "3months":
+      return { first: addDays(today, -89), last: today };
+    case "custom": {
+      const re = /^\d{4}-\d{2}-\d{2}$/;
+      const f = from?.slice(0, 10);
+      const t = to?.slice(0, 10);
+      if (!f || !t || !re.test(f) || !re.test(t) || Number.isNaN(Date.parse(f)) || Number.isNaN(Date.parse(t))) {
+        throw new ApiError(422, "For a custom range send from and to as YYYY-MM-DD.", { from: ["Required"], to: ["Required"] });
+      }
+      if (f > t) throw new ApiError(422, "The start date must be before the end date.");
+      if ((Date.parse(t) - Date.parse(f)) / 86400000 > 366) throw new ApiError(422, "Choose a range of one year or less.");
+      return { first: f, last: t };
+    }
+    default:
+      throw new ApiError(422, `Unknown range "${range}". Use one of: ${EARNINGS_RANGES.join(", ")}.`, {
+        range: [`Must be one of ${EARNINGS_RANGES.join(", ")}`],
+      });
+  }
+}
+
+export async function getEarnings(panditId: string, range?: string, from?: string, to?: string) {
+  const { first, last } = earningsRangeDays(range, from, to);
   const pandit = await getOwnedPandit(panditId);
   const pct = (pandit.commissionPercent || 0) / 100;
-  const days = range === "month" ? 30 : range === "3months" ? 90 : 7;
 
   const completed = await BookingModel.find(completedBookingsFilter(panditId));
-  const now = new Date();
+  const byDay = new Map<string, number>();
+  for (const b of completed) {
+    if (b.panditExecution?.depositStatus === "pending") continue;
+    const key = istDayKey(b.panditExecution!.completedAt as Date);
+    if (key < first || key > last) continue;
+    byDay.set(key, (byDay.get(key) ?? 0) + grandTotalOf(b) * pct);
+  }
   const points: { date: string; amount: number }[] = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
-    const amount = completed
-      .filter((b) => isSameDay(b.panditExecution!.completedAt as Date, date) && b.panditExecution?.depositStatus !== "pending")
-      .reduce((sum, b) => sum + grandTotalOf(b) * pct, 0);
-    points.push({ date: date.toISOString(), amount });
+  for (let key = first; key <= last; key = addDays(key, 1)) {
+    points.push({ date: istMidnight(key).toISOString(), amount: byDay.get(key) ?? 0 });
   }
 
   const pujaTypeCounts = new Map<string, number>();
@@ -528,13 +642,43 @@ export async function getEarnings(panditId: string, range?: string) {
 
 export async function listNotifications(panditId: string) {
   const notifications = await PanditNotificationModel.find({ pandit: panditId }).sort({ createdAt: -1 }).limit(100);
+  // booking_id only when that booking still exists and is still this pandit's
+  // (deleted or reassigned bookings would otherwise open a 404).
+  const linked = [...new Set(notifications.map((n) => n.booking).filter(Boolean).map(String))];
+  const owned = new Set(
+    (await BookingModel.find({ _id: { $in: linked }, pandit: panditId }).select("_id").lean()).map((b) => String(b._id)),
+  );
   return notifications.map((n) => ({
     id: n._id.toString(),
     type: notificationTypeToJson(n.type),
     title: n.title,
     body: n.body,
-    booking_id: n.booking ? n.booking.toString() : null,
+    booking_id: n.booking && owned.has(n.booking.toString()) ? n.booking.toString() : null,
     created_at: (n.get("createdAt") as Date).toISOString(),
     is_read: n.isRead,
   }));
+}
+
+export async function markNotificationsRead(panditId: string, input: { ids?: string[]; all?: boolean }) {
+  const filter: Record<string, unknown> = { pandit: panditId, isRead: false };
+  if (!input.all) filter._id = { $in: input.ids ?? [] };
+  const result = await PanditNotificationModel.updateMany(filter, { $set: { isRead: true } });
+  const unread = await PanditNotificationModel.countDocuments({ pandit: panditId, isRead: false });
+  return { updated: result.modifiedCount, unread_count: unread };
+}
+
+// ---------------- PUSH DEVICES ----------------
+
+export async function registerDevice(panditId: string, token: string, platform: "android" | "ios") {
+  // Upsert by token: a token registered by another pandit (shared phone,
+  // reinstall) moves to this pandit.
+  await PanditDeviceModel.updateOne(
+    { token },
+    { $set: { pandit: panditId, platform, lastSeenAt: new Date() } },
+    { upsert: true },
+  );
+}
+
+export async function unregisterDevice(panditId: string, token: string) {
+  await PanditDeviceModel.deleteOne({ token, pandit: panditId });
 }

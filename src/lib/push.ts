@@ -3,6 +3,7 @@ import admin from "firebase-admin";
 import { env } from "../config/env.js";
 import { logger } from "../config/logger.js";
 import { DeviceModel } from "../models/device.model.js";
+import { PanditDeviceModel } from "../models/pandit-device.model.js";
 
 // Firebase Cloud Messaging. Initialised lazily from FIREBASE_SERVICE_ACCOUNT
 // (the JSON itself, or a path to the .json file). When it isn't configured,
@@ -35,6 +36,8 @@ export function isPushConfigured() {
 }
 
 export interface PushPayload {
+  /** Android notification channel (default "bookings"). */
+  channelId?: string;
   type: string;
   title: string;
   message: string;
@@ -67,7 +70,7 @@ export async function sendPushToTokens(tokens: string[], payload: PushPayload) {
         tokens: batch,
         notification: { title: payload.title, body: payload.message, ...(payload.imageUrl ? { imageUrl: payload.imageUrl } : {}) },
         data,
-        android: { priority: "high", notification: { channelId: "bookings", sound: "default" } },
+        android: { priority: "high", notification: { channelId: payload.channelId ?? "bookings", sound: "default" } },
         apns: { payload: { aps: { sound: "default" } }, ...(payload.imageUrl ? { fcmOptions: { imageUrl: payload.imageUrl } } : {}) },
       });
       sent += res.successCount;
@@ -75,7 +78,9 @@ export async function sendPushToTokens(tokens: string[], payload: PushPayload) {
       const dead = res.responses
         .map((r, idx) => (r.error && DEAD_TOKEN_CODES.has(r.error.code) ? batch[idx] : null))
         .filter((t): t is string => !!t);
-      if (dead.length) await DeviceModel.deleteMany({ token: { $in: dead } });
+      if (dead.length) {
+        await Promise.all([DeviceModel.deleteMany({ token: { $in: dead } }), PanditDeviceModel.deleteMany({ token: { $in: dead } })]);
+      }
     } catch (err) {
       failed += batch.length;
       logger.error("Push batch failed", { message: err instanceof Error ? err.message : String(err) });
@@ -91,6 +96,17 @@ export async function sendPushToCustomer(customerId: string, payload: PushPayloa
     return await sendPushToTokens(devices.map((d) => d.token), payload);
   } catch (err) {
     logger.error("Push to customer failed", { customerId, message: err instanceof Error ? err.message : String(err) });
+    return { sent: 0, failed: 0, configured: isPushConfigured() };
+  }
+}
+
+/** Push to every phone a pandit has registered in the pandit app. Never throws. */
+export async function sendPushToPandit(panditId: string, payload: PushPayload) {
+  try {
+    const devices = await PanditDeviceModel.find({ pandit: panditId }).select("token").lean();
+    return await sendPushToTokens(devices.map((d) => d.token), payload);
+  } catch (err) {
+    logger.error("Push to pandit failed", { panditId, message: err instanceof Error ? err.message : String(err) });
     return { sent: 0, failed: 0, configured: isPushConfigured() };
   }
 }

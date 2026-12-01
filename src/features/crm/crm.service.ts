@@ -91,6 +91,7 @@ export async function reservePanditSlot(input: ReserveSlotInput) {
   }
 
   const linkedBooking = await BookingModel.findOne({ bookingId: input.websiteBookingId ?? input.ref });
+  const linkedPreviousPandit = linkedBooking?.pandit ? String(linkedBooking.pandit) : null;
   if (linkedBooking) {
     linkedBooking.pandit = input.panditId as never;
     linkedBooking.poojaDate = new Date(input.date);
@@ -104,6 +105,7 @@ export async function reservePanditSlot(input: ReserveSlotInput) {
       changedAt: new Date(),
     });
     await linkedBooking.save();
+    if (linkedPreviousPandit !== String(input.panditId)) await notifyBookingEvent(linkedBooking, "pandit_assigned");
   }
 
   if (existingForRef) {

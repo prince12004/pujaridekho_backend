@@ -80,8 +80,8 @@ export const getDashboard = asyncHandler(async (req: Request, res: Response) => 
 });
 
 export const getEarnings = asyncHandler(async (req: Request, res: Response) => {
-  const range = typeof req.query.range === "string" ? req.query.range : undefined;
-  sendSuccess(res, await svc.getEarnings(req.pandit!.id, range));
+  const q = (k: string) => (typeof req.query[k] === "string" ? (req.query[k] as string) : undefined);
+  sendSuccess(res, await svc.getEarnings(req.pandit!.id, q("range"), q("from"), q("to")));
 });
 
 export const getDues = asyncHandler(async (req: Request, res: Response) => {
@@ -105,4 +105,46 @@ export const getNotifications = asyncHandler(async (req: Request, res: Response)
 
 export const getRatings = asyncHandler(async (req: Request, res: Response) => {
   sendSuccess(res, await svc.getRatings(req.pandit!.id));
+});
+
+const objectId = z.string().regex(/^[a-f0-9]{24}$/i, "Invalid id");
+const markReadSchema = z.union([
+  z.object({ all: z.literal(true) }),
+  z.object({ ids: z.array(objectId).min(1).max(500) }),
+]);
+export const postNotificationsRead = asyncHandler(async (req: Request, res: Response) => {
+  const parsed = markReadSchema.safeParse(req.body);
+  if (!parsed.success) throw new ApiError(422, 'Send { "ids": [...] } or { "all": true }.');
+  const input = parsed.data;
+  sendSuccess(res, await svc.markNotificationsRead(req.pandit!.id, "all" in input ? { all: true } : { ids: input.ids }));
+});
+
+const reviewsQuerySchema = z.object({
+  rating: z.coerce.number().int().min(1).max(5).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export const getReviews = asyncHandler(async (req: Request, res: Response) => {
+  const parsed = reviewsQuerySchema.safeParse(req.query);
+  if (!parsed.success) throw new ApiError(422, "rating must be 1–5; page and limit must be positive numbers (limit up to 50).");
+  sendSuccess(res, await svc.listReviews(req.pandit!.id, parsed.data));
+});
+
+const deviceSchema = z.object({
+  token: z.string().trim().min(10).max(4096),
+  platform: z.enum(["android", "ios"]),
+});
+export const postDevice = asyncHandler(async (req: Request, res: Response) => {
+  const parsed = deviceSchema.safeParse(req.body);
+  if (!parsed.success) throw new ApiError(422, 'Send { "token": "<FCM token>", "platform": "android" | "ios" }.');
+  await svc.registerDevice(req.pandit!.id, parsed.data.token, parsed.data.platform);
+  sendSuccess(res, null, "Device registered");
+});
+
+const unregisterSchema = z.object({ token: z.string().trim().min(1) });
+export const postDeviceUnregister = asyncHandler(async (req: Request, res: Response) => {
+  const parsed = unregisterSchema.safeParse(req.body);
+  if (!parsed.success) throw new ApiError(422, 'Send { "token": "<FCM token>" }.');
+  await svc.unregisterDevice(req.pandit!.id, parsed.data.token);
+  sendSuccess(res, null, "Device removed");
 });

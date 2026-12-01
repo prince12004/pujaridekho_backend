@@ -62,6 +62,10 @@ const panditSchema = new Schema(
     // they're currently accepting new assignments. Independent of
     // accountStatus (admin-controlled, active/inactive).
     isAvailable: { type: Boolean, default: true },
+    // Pandit app login throttling: after 5 wrong passwords the account is
+    // locked for 15 minutes (counter resets on a successful login).
+    loginFailedCount: { type: Number, default: 0, select: false },
+    loginLockedUntil: { type: Date, default: null, select: false },
   },
   { timestamps: true },
 );
