@@ -41,4 +41,5 @@ Thumbs.db
 # Firebase / other credentials — never commit
 secrets/
 *service-account*.json
-firebase-adminsdk*.json
+*firebase-adminsdk*.json
+firebase*.json
