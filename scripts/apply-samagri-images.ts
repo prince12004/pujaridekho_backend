@@ -85,6 +85,15 @@ const PRODUCT_IMAGES: Record<string, string[]> = {
   "sandalwood-agarbatti-pack": ["/samagri/agarbatti.jpg"],
   "premium-dhoop-batti-pack": ["/samagri/dhoop.jpg"],
   "ganesh-sthapana-samagri-kit": ["/samagri/ganesh-visarjan-kit-eco-friendly.jpg"],
+  // Kits: collage of our own photos of items that come in each kit (replaces stock photos).
+  "navgrah-shanti-samagri-kit": ["/products/navgrah-shanti-samagri-kit.jpg"],
+  "shop-pooja-samagri-kit": ["/products/shop-pooja-samagri-kit.jpg"],
+  "office-pooja-samagri-kit": ["/products/office-pooja-samagri-kit.jpg"],
+  "vehicle-pujan-samagri-kit": ["/products/vehicle-pujan-samagri-kit.jpg"],
+  "grah-pravesh-samagri-kit": ["/products/grah-pravesh-samagri-kit.jpg"],
+  "birthday-pooja-samagri-kit": ["/products/birthday-pooja-samagri-kit.jpg"],
+  "rudrabhishek-samagri-kit": ["/products/rudrabhishek-samagri-kit.jpg"],
+  "satyanarayan-katha-samagri-kit": ["/products/satyanarayan-katha-samagri-kit.jpg"],
 };
 
 const NEW_PRODUCTS = [
