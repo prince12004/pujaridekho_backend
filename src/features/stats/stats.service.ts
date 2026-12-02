@@ -8,9 +8,12 @@ import { getOrCreateSettings } from "../settings/settings.service.js";
 // Public business numbers for the homepage / About page — counted live from
 // the database, plus the base numbers set in Admin → Website Settings.
 //
-// "Completed pujas" = bookings that were confirmed (or further) and whose puja
-// date has passed. Booking statuses are rarely moved all the way to
-// "completed" today, so counting only that status would always show 0.
+// "Completed pujas" = bookings with an assigned pandit that were confirmed (or
+// further) and whose puja date has passed — the same definition as the
+// per-pandit count on their profile, so the totals add up. A confirmed booking
+// that never had a pandit assigned is not counted. Booking statuses are rarely
+// moved all the way to "completed" today, so counting only that status would
+// always show 0.
 const PERFORMED_STATUSES = [
   "payment_received",
   "booking_confirmed",
@@ -40,16 +43,19 @@ export async function getSiteStats(): Promise<SiteStats> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.data;
 
   const now = new Date();
+  const hasPandit = { pandit: { $ne: null } };
   const performed = {
+    ...hasPandit,
     $or: [{ status: { $in: ["pooja_completed", "closed"] } }, { status: { $in: PERFORMED_STATUSES }, poojaDate: { $lt: now } }],
   };
   const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
   const [settings, pandits, poojas, families, lastMonth, cities, reviewAgg, testimonialAgg] = await Promise.all([
     getOrCreateSettings(),
-    PanditModel.countDocuments({ verificationStatus: "verified" }),
+    // Same rule as the public pandit list: verified AND active.
+    PanditModel.countDocuments({ verificationStatus: "verified", accountStatus: "active" }),
     BookingModel.countDocuments(performed),
     BookingModel.distinct("customer", performed).then((ids) => ids.length),
-    BookingModel.countDocuments({ status: { $in: PERFORMED_STATUSES }, poojaDate: { $gte: monthAgo, $lt: now } }),
+    BookingModel.countDocuments({ ...hasPandit, status: { $in: PERFORMED_STATUSES }, poojaDate: { $gte: monthAgo, $lt: now } }),
     CityModel.countDocuments({ status: "published" }),
     ReviewModel.aggregate([{ $match: { status: "approved" } }, { $group: { _id: null, avg: { $avg: "$rating" }, n: { $sum: 1 } } }]),
     TestimonialModel.aggregate([{ $match: { status: "published" } }, { $group: { _id: null, avg: { $avg: "$rating" }, n: { $sum: 1 } } }]),

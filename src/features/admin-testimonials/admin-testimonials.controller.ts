@@ -16,6 +16,7 @@ const testimonialSchema = z.object({
   rating: z.number().min(1).max(5),
   quote: z.string().min(1),
   photo: z.string().optional(),
+  reviewUrl: z.union([z.literal(""), z.string().url()]).optional(),
   featured: z.boolean().optional(),
   status: z.enum(["draft", "published"]).optional(),
   sortOrder: z.number().optional(),

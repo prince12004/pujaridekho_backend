@@ -7,6 +7,8 @@ const testimonialSchema = new Schema(
     rating: { type: Number, required: true, min: 1, max: 5 },
     quote: { type: String, required: true },
     photo: { type: String },
+    // Link to the original review (e.g. its Google review page), shown as "View on Google".
+    reviewUrl: { type: String },
     featured: { type: Boolean, default: false },
     status: { type: String, enum: ["draft", "published"], default: "draft" },
     sortOrder: { type: Number, default: 0 },
