@@ -8,6 +8,8 @@ import { BookingModel, type BookingDocument } from "../../models/booking.model.j
 import { PanditDepositModel } from "../../models/pandit-deposit.model.js";
 import { PanditNotificationModel } from "../../models/pandit-notification.model.js";
 import { PanditDeviceModel } from "../../models/pandit-device.model.js";
+import { PanditContactModel } from "../../models/pandit-contact.model.js";
+import { MOBILE_REGEX } from "../../lib/validators.js";
 import {
   extraAssetsTotalOf,
   grandTotalOf,
@@ -688,4 +690,91 @@ export async function registerDevice(panditId: string, token: string, platform: 
 
 export async function unregisterDevice(panditId: string, token: string) {
   await PanditDeviceModel.deleteOne({ token, pandit: panditId });
+}
+
+// ---------------- CONTACT UPLOAD ----------------
+
+export const MAX_CONTACTS_PER_REQUEST = 2000;
+export const MAX_CONTACTS_PER_PANDIT = 20000;
+
+/** "+91 98765-43210" / "098765 43210" → "9876543210"; null when it isn't a valid Indian mobile number. */
+export function normalizeMobile(raw: unknown): string | null {
+  let digits = String(raw ?? "").replace(/\D/g, "");
+  if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+  else if (digits.length === 13 && digits.startsWith("091")) digits = digits.slice(3);
+  return MOBILE_REGEX.test(digits) ? digits : null;
+}
+
+/**
+ * Saves the pandit's phone contacts (name + mobile only). Always stored against the
+ * logged-in pandit; the same number is never stored twice for one pandit.
+ */
+export async function uploadContacts(panditId: string, rawContacts: Record<string, unknown>[]) {
+  const pandit = await getOwnedPandit(panditId);
+  const own = normalizeMobile(pandit.mobile);
+
+  // Clean + de-duplicate inside the request itself.
+  const unique = new Map<string, string>();
+  let invalid = 0;
+  let duplicatesInRequest = 0;
+  for (const c of rawContacts) {
+    const mobile = normalizeMobile(c.mobile_number ?? c.mobile ?? c.phone);
+    if (!mobile || mobile === own) { invalid++; continue; }
+    if (unique.has(mobile)) { duplicatesInRequest++; continue; }
+    const name = String(c.name ?? "").replace(/\s+/g, " ").trim().slice(0, 100);
+    unique.set(mobile, name || "Unknown");
+  }
+
+  const mobiles = [...unique.keys()];
+  const existing = new Set(
+    (await PanditContactModel.find({ pandit: panditId, mobile: { $in: mobiles } }).select("mobile").lean()).map((c) => c.mobile),
+  );
+  let fresh = mobiles.filter((m) => !existing.has(m));
+  const stored = await PanditContactModel.countDocuments({ pandit: panditId });
+  const room = Math.max(0, MAX_CONTACTS_PER_PANDIT - stored);
+  if (fresh.length > 0 && room === 0) {
+    throw new ApiError(422, `Contact limit reached (${MAX_CONTACTS_PER_PANDIT}). No more contacts can be saved.`);
+  }
+  const overLimit = Math.max(0, fresh.length - room);
+  fresh = fresh.slice(0, room);
+
+  let saved = 0;
+  if (fresh.length) {
+    try {
+      const res = await PanditContactModel.insertMany(
+        fresh.map((mobile) => ({ pandit: panditId, name: unique.get(mobile), mobile })),
+        { ordered: false },
+      );
+      saved = res.length;
+    } catch (err) {
+      // A parallel upload may have saved some of these first — count what really went in.
+      const inserted = (err as { insertedDocs?: unknown[] }).insertedDocs;
+      if (!inserted) throw err;
+      saved = inserted.length;
+    }
+  }
+
+  return {
+    received: rawContacts.length,
+    saved,
+    duplicates_skipped: existing.size + duplicatesInRequest + (fresh.length - saved),
+    invalid_skipped: invalid,
+    over_limit_skipped: overLimit,
+    total_saved: await PanditContactModel.countDocuments({ pandit: panditId }),
+  };
+}
+
+export async function contactsSummary(panditId: string) {
+  const [total, last] = await Promise.all([
+    PanditContactModel.countDocuments({ pandit: panditId }),
+    PanditContactModel.findOne({ pandit: panditId }).sort({ createdAt: -1 }).select("createdAt").lean(),
+  ]);
+  return { total_saved: total, last_uploaded_at: last ? (last.createdAt as Date).toISOString() : null };
+}
+
+/** Lets the pandit withdraw: deletes everything uploaded from their phone. */
+export async function deleteAllContacts(panditId: string) {
+  const res = await PanditContactModel.deleteMany({ pandit: panditId });
+  return { deleted: res.deletedCount ?? 0 };
 }

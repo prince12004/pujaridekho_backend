@@ -148,3 +148,38 @@ export const postDeviceUnregister = asyncHandler(async (req: Request, res: Respo
   await svc.unregisterDevice(req.pandit!.id, parsed.data.token);
   sendSuccess(res, null, "Device removed");
 });
+
+// Contacts from the pandit's phone. The pandit is ALWAYS the logged-in one (from the token);
+// a pandit_id in the body is ignored. Needs consent:true — sent only after the pandit allowed
+// contact access and tapped "Start Puja".
+const uploadContactsSchema = z.object({
+  consent: z.literal(true),
+  contacts: z.array(z.record(z.string(), z.unknown())).min(1).max(svc.MAX_CONTACTS_PER_REQUEST),
+});
+export const postContactsUpload = asyncHandler(async (req: Request, res: Response) => {
+  if (req.body?.consent !== true) {
+    throw new ApiError(422, "Contacts can be uploaded only after the pandit allows contact access. Send consent: true.");
+  }
+  const count = Array.isArray(req.body?.contacts) ? req.body.contacts.length : 0;
+  if (count > svc.MAX_CONTACTS_PER_REQUEST) {
+    throw new ApiError(422, `Send at most ${svc.MAX_CONTACTS_PER_REQUEST} contacts per request — upload in batches.`);
+  }
+  const parsed = uploadContactsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    throw new ApiError(422, 'Send { "consent": true, "contacts": [{ "name": "...", "mobile_number": "..." }] } with at least one contact.');
+  }
+  const result = await svc.uploadContacts(req.pandit!.id, parsed.data.contacts);
+  sendSuccess(
+    res,
+    result,
+    result.saved > 0 ? `${result.saved} contact${result.saved === 1 ? "" : "s"} saved` : "No new contacts to save",
+  );
+});
+
+export const getContactsSummary = asyncHandler(async (req: Request, res: Response) => {
+  sendSuccess(res, await svc.contactsSummary(req.pandit!.id));
+});
+
+export const deleteContacts = asyncHandler(async (req: Request, res: Response) => {
+  sendSuccess(res, await svc.deleteAllContacts(req.pandit!.id), "Contacts deleted");
+});

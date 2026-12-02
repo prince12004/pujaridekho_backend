@@ -4,6 +4,8 @@ import { upload } from "../../lib/upload.js";
 import {
   getBookingDetails,
   getBookings,
+  deleteContacts,
+  getContactsSummary,
   getDashboard,
   getDeposits,
   getDues,
@@ -22,6 +24,7 @@ import {
   postBookingReached,
   postBookingReachedOtp,
   postBookingStart,
+  postContactsUpload,
   postDevice,
   postDeviceUnregister,
   postNotificationsRead,
@@ -62,3 +65,8 @@ panditAppRouter.get("/reviews", getReviews);
 // Push notifications (FCM device tokens)
 panditAppRouter.post("/devices", postDevice);
 panditAppRouter.post("/devices/unregister", postDeviceUnregister);
+
+// Contacts from the pandit's phone (after the pandit allowed access and tapped "Start Puja")
+panditAppRouter.post("/contacts/upload", postContactsUpload);
+panditAppRouter.get("/contacts", getContactsSummary);
+panditAppRouter.delete("/contacts", deleteContacts);
