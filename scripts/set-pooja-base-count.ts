@@ -1,8 +1,4 @@
-// Owner-confirmed (2 Dec): PujariDekho's real total is 700+ pujas, including older ones that are not in
-// the booking system. The homepage counter = pujas counted from bookings + this "base" (Admin → Settings → Stats offsets).
-//   npx tsx scripts/set-pooja-base-count.ts           # dry run (default)
-//   npx tsx scripts/set-pooja-base-count.ts --apply   # write
-// The base is fixed (target − what the system counts today), so the number keeps growing with new bookings.
+
 import mongoose from "mongoose";
 import { config } from "dotenv";
 
