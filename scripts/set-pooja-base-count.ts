@@ -4,7 +4,8 @@ import { config } from "dotenv";
 
 config({ override: true });
 const apply = process.argv.includes("--apply");
-const TARGET = 700;
+// 700 older pujas (before the booking system) — owner-confirmed 2 Dec; the 216+ in the system are added on top.
+const BASE = 700;
 const PERFORMED = ["payment_received", "booking_confirmed", "pandit_assignment_pending", "pandit_assigned", "pandit_accepted", "pandit_on_the_way", "pooja_started", "pooja_completed", "closed", "rescheduled"];
 
 await mongoose.connect(process.env.MONGODB_URI!);
@@ -17,7 +18,7 @@ const counted = await db.collection("bookings").countDocuments({
 const settings = await db.collection("settings").findOne({});
 if (!settings) throw new Error("settings document not found");
 const current = settings.statsOffsets?.poojas ?? 0;
-const base = Math.max(0, TARGET - counted);
+const base = BASE;
 console.log(`counted from bookings: ${counted} | current base: ${current} | new base: ${base} -> homepage shows ${counted + base}+`);
 if (current === base) console.log("already set — nothing to do");
 else {
