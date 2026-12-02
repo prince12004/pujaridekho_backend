@@ -49,6 +49,7 @@ const panditSchema = z.object({
   verificationStatus: z.enum(PANDIT_VERIFICATION_STATUSES).optional(),
   accountStatus: z.enum(["active", "inactive"]).optional(),
   featured: z.boolean().optional(),
+  displayOrder: z.number().int().min(1).nullable().optional(),
   adminNotes: z.string().optional(),
   rating: z.number().min(0).max(5).optional(),
   completedPoojas: z.number().min(0).optional(),

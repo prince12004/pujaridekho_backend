@@ -49,6 +49,8 @@ const panditSchema = new Schema(
     },
     accountStatus: { type: String, enum: ["active", "inactive"], default: "active" },
     featured: { type: Boolean, default: false },
+    // Public listing order set in Admin → Pandits (1 = first). Empty = after all ranked pandits.
+    displayOrder: { type: Number, default: null, min: 1 },
     adminNotes: { type: String },
     rating: { type: Number, default: 0, min: 0, max: 5 },
     completedPoojas: { type: Number, default: 0 },

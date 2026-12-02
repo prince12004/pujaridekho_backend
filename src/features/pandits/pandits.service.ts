@@ -29,7 +29,7 @@ export function panditSlug(fullName: string) {
 }
 
 /** Real numbers for the public profile: completed bookings and approved reviews. */
-async function attachStats<T extends { _id: unknown; fullName: string; toObject(): Record<string, unknown> }>(pandits: T[]) {
+async function attachStats<T extends { _id: unknown; fullName: string; toObject?: () => Record<string, unknown> }>(pandits: T[]) {
     const ids = pandits.map((p) => p._id);
     const [completed, reviews] = await Promise.all([
         BookingModel.aggregate([
@@ -45,8 +45,13 @@ async function attachStats<T extends { _id: unknown; fullName: string; toObject(
     const reviewsById = new Map(reviews.map((r) => [String(r._id), r as { avg: number; count: number }]));
     return pandits.map((p) => {
         const r = reviewsById.get(String(p._id));
+        // displayOrder only drives the sort; it isn't part of the public profile.
+        // (Plain rows from the sorted list query have no toObject.)
+        const plain = (typeof p.toObject === "function" ? p.toObject() : p) as Record<string, unknown>;
+        const { displayOrder: _order, ...publicFields } = plain;
+        void _order;
         return {
-            ...p.toObject(),
+            ...publicFields,
             slug: panditSlug(p.fullName),
             completedPoojas: completedById.get(String(p._id)) ?? 0,
             // 0 when there are no approved reviews yet — the site shows "New".
@@ -64,8 +69,17 @@ export async function listPublicPandits(query: PublicListPanditsQuery) {
     if (query.search) filter.fullName = { $regex: query.search, $options: "i" };
     if (query.city) filter.cities = query.city;
 
+    // Admin-chosen order first (1, 2, 3 …; pandits without a number come after), then featured, then newest.
+    const projection = Object.fromEntries(PUBLIC_FIELDS.split(" ").map((f) => [f, 1]));
     const [docs, total] = await Promise.all([
-        PanditModel.find(filter).select(PUBLIC_FIELDS).sort({ featured: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+        PanditModel.aggregate([
+            { $match: filter },
+            { $addFields: { _rank: { $ifNull: ["$displayOrder", Number.MAX_SAFE_INTEGER] } } },
+            { $sort: { _rank: 1, featured: -1, createdAt: -1 } },
+            { $skip: (page - 1) * limit },
+            { $limit: limit },
+            { $project: projection },
+        ]),
         PanditModel.countDocuments(filter),
     ]);
     let items = await attachStats(docs);
