@@ -14,6 +14,7 @@ import {
   postBookingNote,
   patchCancelRequest,
   patchRescheduleRequest,
+  removeBooking,
 } from "./admin-bookings.controller.js";
 
 export const adminBookingsRouter = Router();
@@ -32,3 +33,4 @@ adminBookingsRouter.post("/:id/payments", requirePermission(PERMISSIONS.BOOKINGS
 adminBookingsRouter.post("/:id/notes", requirePermission(PERMISSIONS.BOOKINGS_EDIT), postBookingNote);
 adminBookingsRouter.patch("/:id/cancel-request", requirePermission(PERMISSIONS.BOOKINGS_EDIT), patchCancelRequest);
 adminBookingsRouter.patch("/:id/reschedule-request", requirePermission(PERMISSIONS.BOOKINGS_EDIT), patchRescheduleRequest);
+adminBookingsRouter.delete("/:id", requirePermission(PERMISSIONS.BOOKINGS_DELETE), removeBooking);

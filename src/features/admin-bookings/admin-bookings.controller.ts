@@ -14,6 +14,7 @@ import {
   addBookingPayment,
   assignPanditToBooking,
   createOfflineBooking,
+  deleteBooking,
   getBookingById,
   listBookings,
   listConfirmedBookings,
@@ -262,4 +263,16 @@ export const patchRescheduleRequest = asyncHandler(async (req: Request, res: Res
     description: `Reschedule request for ${booking.bookingId} ${decision === "approve" ? "approved" : "rejected"}`,
   });
   sendSuccess(res, booking, decision === "approve" ? "Booking rescheduled" : "Reschedule request rejected");
+});
+
+export const removeBooking = asyncHandler(async (req: Request, res: Response) => {
+  const before = await deleteBooking(req.params.id);
+  await recordAuditLog(req, req.admin!, {
+    action: "delete",
+    entityType: "Booking",
+    entityId: req.params.id,
+    description: `Deleted booking ${String(before.bookingId)} (${String((before.customerSnapshot as { name?: string } | undefined)?.name ?? "customer")})`,
+    before,
+  });
+  sendSuccess(res, null, "Booking deleted");
 });

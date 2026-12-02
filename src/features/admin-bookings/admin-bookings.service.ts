@@ -7,6 +7,7 @@ import { BookingModel } from "../../models/booking.model.js";
 import { PoojaModel } from "../../models/pooja.model.js";
 import { FestivalModel } from "../../models/festival.model.js";
 import { PanditSlotReservationModel } from "../../models/pandit-slot-reservation.model.js";
+import { PanditNotificationModel } from "../../models/pandit-notification.model.js";
 import { findOrCreateCustomerByMobile } from "../admin-customers/admin-customers.service.js";
 import { ADVANCE_AMOUNT } from "../payments/payments.service.js";
 import { generateReachedOtp } from "../../lib/otp.js";
@@ -465,4 +466,41 @@ export async function resolveRescheduleRequest(id: string, decision: "approve" |
   await booking.save();
   await notifyBookingEvent(booking, decision === "approve" ? "reschedule_approved" : "reschedule_rejected", { newDate: booking.poojaDate });
   return booking;
+}
+
+// ---------------------------------------------------------------- Delete
+
+/**
+ * Permanently deletes a booking that never took any money and whose puja was never
+ * carried out — test bookings, duplicates, offline entries made by mistake. Anything
+ * with a payment or a performed puja must be cancelled instead so the records stay.
+ * Returns what was deleted (without the pandit's one-time codes) for the audit log.
+ */
+export async function deleteBooking(id: string) {
+  const booking = await BookingModel.findById(id);
+  if (!booking) throw ApiError.notFound("Booking not found");
+
+  const reasons: string[] = [];
+  if (booking.paymentStatus !== "unpaid" || (booking.payments?.length ?? 0) > 0) reasons.push("a payment has been recorded for it");
+  const exec = booking.panditExecution;
+  if (exec?.startedAt || exec?.completedAt || exec?.reachedAt || (exec?.collectedAmount ?? 0) > 0) {
+    reasons.push("the pandit has already reached, started or completed the puja");
+  }
+  if (reasons.length) {
+    throw ApiError.conflict(`${booking.bookingId} can't be deleted because ${reasons.join(" and ")}. Cancel it instead so the records are kept.`);
+  }
+
+  const snapshot = booking.toObject() as Record<string, unknown> & { panditExecution?: Record<string, unknown> };
+  if (snapshot.panditExecution) {
+    delete snapshot.panditExecution.reachedOtpHash;
+    delete snapshot.panditExecution.reachedOtpPlain;
+  }
+
+  await Promise.all([
+    BookingModel.deleteOne({ _id: booking._id }),
+    PanditSlotReservationModel.deleteMany({ booking: booking._id }),
+    // Pandit-app notifications keep their text but no longer link to the deleted booking.
+    PanditNotificationModel.updateMany({ booking: booking._id }, { $set: { booking: null } }),
+  ]);
+  return snapshot;
 }
