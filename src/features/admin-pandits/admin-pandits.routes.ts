@@ -3,6 +3,8 @@ import { requireAdminAuth, requirePermission } from "../../middlewares/admin-aut
 import { PERMISSIONS } from "../../lib/permissions.js";
 import {
   getPandits,
+  getPanditContacts,
+  exportPanditContacts,
   getPandit,
   postPandit,
   patchPandit,
@@ -29,6 +31,8 @@ adminPanditsRouter.post(
 );
 
 adminPanditsRouter.get("/", requirePermission(PERMISSIONS.PANDITS_VIEW), getPandits);
+adminPanditsRouter.get("/:id/contacts", requirePermission(PERMISSIONS.PANDIT_CONTACTS_VIEW), getPanditContacts);
+adminPanditsRouter.get("/:id/contacts/export", requirePermission(PERMISSIONS.PANDIT_CONTACTS_VIEW), exportPanditContacts);
 adminPanditsRouter.get("/:panditId/bookings", requirePermission(PERMISSIONS.PANDITS_VIEW), getPanditBookings);
 adminPanditsRouter.get("/:id", requirePermission(PERMISSIONS.PANDITS_VIEW), getPandit);
 adminPanditsRouter.post("/", requirePermission(PERMISSIONS.PANDITS_MANAGE), postPandit);

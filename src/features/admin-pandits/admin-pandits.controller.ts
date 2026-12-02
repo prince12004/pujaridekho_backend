@@ -4,13 +4,17 @@ import { asyncHandler } from "../../lib/async-handler.js";
 import { sendSuccess } from "../../lib/api-response.js";
 import { recordAuditLog } from "../../lib/audit.js";
 import { PANDIT_VERIFICATION_STATUSES } from "../../models/pandit.model.js";
+import { PERMISSIONS, roleHasPermission } from "../../lib/permissions.js";
 import {
+  contactCountsFor,
   convertApplicationToPandit,
   createPandit,
   deletePandit,
   getPanditApplicationById,
   getPanditById,
   listPandits,
+  listPanditContacts,
+  panditContactsCsv,
   listPanditApplications,
   listPanditBookings,
   setPanditPassword,
@@ -66,7 +70,48 @@ const listQuerySchema = z.object({
 export const getPandits = asyncHandler(async (req: Request, res: Response) => {
   const query = listQuerySchema.parse(req.query);
   const result = await listPandits(query);
+  // Contact counts only for admins who may see the contacts.
+  if (roleHasPermission(req.admin!.permissions, PERMISSIONS.PANDIT_CONTACTS_VIEW)) {
+    const counts = await contactCountsFor(result.items.map((p) => p._id));
+    return sendSuccess(res, { ...result, items: result.items.map((p) => ({ ...p.toObject(), contactCount: counts.get(String(p._id)) ?? 0 })) });
+  }
   sendSuccess(res, result);
+});
+
+const contactsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  search: z.string().max(100).optional(),
+});
+
+export const getPanditContacts = asyncHandler(async (req: Request, res: Response) => {
+  const query = contactsQuerySchema.parse(req.query);
+  const result = await listPanditContacts(req.params.id, query);
+  // One audit entry when the list is opened (not for every page turn or search keystroke).
+  if (!query.search && (query.page ?? 1) === 1) {
+    await recordAuditLog(req, req.admin!, {
+      action: "view",
+      entityType: "PanditContacts",
+      entityId: req.params.id,
+      description: `Viewed the ${result.totalSaved} uploaded phone contacts of pandit ${req.params.id}`,
+    });
+  }
+  sendSuccess(res, result);
+});
+
+export const exportPanditContacts = asyncHandler(async (req: Request, res: Response) => {
+  const pandit = await getPanditById(req.params.id);
+  const { csv, count } = await panditContactsCsv(req.params.id);
+  await recordAuditLog(req, req.admin!, {
+    action: "export",
+    entityType: "PanditContacts",
+    entityId: req.params.id,
+    description: `Exported ${count} phone contacts of pandit "${pandit.fullName}" as CSV`,
+  });
+  const safeName = pandit.fullName.replace(/^pandit\s+/i, "").replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="pandit-${safeName}-contacts.csv"`);
+  res.send("\uFEFF" + csv);
 });
 
 export const getPandit = asyncHandler(async (req: Request, res: Response) => {

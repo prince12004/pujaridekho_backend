@@ -3,6 +3,7 @@ import { ApiError } from "../../lib/api-error.js";
 import { PanditModel } from "../../models/pandit.model.js";
 import { PanditApplicationModel } from "../../models/pandit-application.model.js";
 import { BookingModel } from "../../models/booking.model.js";
+import { PanditContactModel } from "../../models/pandit-contact.model.js";
 
 export interface ListPanditsQuery {
   page?: number;
@@ -30,6 +31,58 @@ export async function listPandits(query: ListPanditsQuery) {
   ]);
 
   return { items, total, page, limit, totalPages: Math.ceil(total / limit) };
+}
+
+/** Number of uploaded phone contacts per pandit, for the pandits list. */
+export async function contactCountsFor(panditIds: unknown[]) {
+  const rows = await PanditContactModel.aggregate([
+    { $match: { pandit: { $in: panditIds } } },
+    { $group: { _id: "$pandit", n: { $sum: 1 } } },
+  ]);
+  return new Map<string, number>(rows.map((r) => [String(r._id), r.n as number]));
+}
+
+function contactFilter(panditId: string, search?: string) {
+  const filter: Record<string, unknown> = { pandit: panditId };
+  const term = search?.trim();
+  if (term) {
+    const digits = term.replace(/\D/g, "");
+    const escaped = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.$or = [{ name: { $regex: escaped, $options: "i" } }, ...(digits.length >= 3 ? [{ mobile: { $regex: digits } }] : [])];
+  }
+  return filter;
+}
+
+/** Contacts the pandit's app uploaded (name + mobile + when), newest first. */
+export async function listPanditContacts(panditId: string, query: { page?: number; limit?: number; search?: string }) {
+  await getPanditById(panditId);
+  const page = query.page && query.page > 0 ? query.page : 1;
+  const limit = Math.min(100, query.limit && query.limit > 0 ? query.limit : 25);
+  const filter = contactFilter(panditId, query.search);
+  const [rows, total, overall, last] = await Promise.all([
+    PanditContactModel.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
+    PanditContactModel.countDocuments(filter),
+    PanditContactModel.countDocuments({ pandit: panditId }),
+    PanditContactModel.findOne({ pandit: panditId }).sort({ createdAt: -1 }).select("createdAt").lean(),
+  ]);
+  return {
+    items: rows.map((c) => ({ id: String(c._id), name: c.name, mobile: c.mobile, uploadedAt: (c.createdAt as Date).toISOString() })),
+    total,
+    totalSaved: overall,
+    lastUploadedAt: last ? (last.createdAt as Date).toISOString() : null,
+    page,
+    limit,
+    totalPages: Math.max(1, Math.ceil(total / limit)),
+  };
+}
+
+/** All of a pandit's contacts as CSV text (Name, Mobile, Uploaded at). */
+export async function panditContactsCsv(panditId: string) {
+  const rows = await PanditContactModel.find({ pandit: panditId }).sort({ name: 1 }).lean();
+  // A leading = + - @ would be run as a formula by Excel / Sheets — neutralise it.
+  const cell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+  const lines = ["Name,Mobile,Uploaded at", ...rows.map((c) => [cell(c.name), cell(c.mobile), cell((c.createdAt as Date).toISOString())].join(","))];
+  return { csv: lines.join("\r\n") + "\r\n", count: rows.length };
 }
 
 export async function getPanditById(id: string) {

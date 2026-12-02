@@ -11,6 +11,8 @@ export const PERMISSIONS = {
   PANDITS_VIEW: "pandits:view",
   PANDITS_MANAGE: "pandits:manage",
   PANDIT_APPLICATIONS_MANAGE: "pandit_applications:manage",
+  // Phone contacts uploaded from a pandit's phone — other people's numbers, so a separate permission.
+  PANDIT_CONTACTS_VIEW: "pandit_contacts:view",
   CUSTOMERS_VIEW: "customers:view",
   CONSULTATIONS_MANAGE: "consultations:manage",
   ECOMMERCE_MANAGE: "ecommerce:manage",
@@ -51,7 +53,7 @@ export const DEFAULT_ROLES: { name: string; permissions: string[]; isSystem: boo
   },
   {
     name: "Pandit Manager",
-    permissions: [PERMISSIONS.PANDITS_VIEW, PERMISSIONS.PANDITS_MANAGE, PERMISSIONS.PANDIT_APPLICATIONS_MANAGE],
+    permissions: [PERMISSIONS.PANDITS_VIEW, PERMISSIONS.PANDITS_MANAGE, PERMISSIONS.PANDIT_APPLICATIONS_MANAGE, PERMISSIONS.PANDIT_CONTACTS_VIEW],
     isSystem: false,
   },
   {
