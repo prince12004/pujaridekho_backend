@@ -12,6 +12,7 @@ import {
   extraAssetsTotalOf,
   grandTotalOf,
   notificationTypeToJson,
+  pujaNameOf,
   toBookingJson,
   toPanditProfileJson,
   totalAmountOf,
@@ -34,7 +35,8 @@ async function getOwnedPandit(panditId: string) {
 }
 
 async function getOwnedBooking(panditId: string, bookingId: string) {
-  const booking = await BookingModel.findOne({ _id: bookingId, pandit: panditId });
+  // pooja / festival are populated so the app gets the real puja name (not just the package).
+  const booking = await BookingModel.findOne({ _id: bookingId, pandit: panditId }).populate("pooja", "name").populate("festival", "name");
   if (!booking) throw ApiError.notFound("Booking not found.");
   return booking;
 }
@@ -81,7 +83,10 @@ export async function setAvailability(panditId: string, requested: boolean) {
 }
 
 async function myBookings(panditId: string) {
-  return BookingModel.find({ pandit: panditId, status: { $nin: ACTIVE_STATUSES_EXCLUDED } }).sort({ poojaDate: -1 });
+  return BookingModel.find({ pandit: panditId, status: { $nin: ACTIVE_STATUSES_EXCLUDED } })
+    .populate("pooja", "name")
+    .populate("festival", "name")
+    .sort({ poojaDate: -1 });
 }
 
 export async function getHome(panditId: string) {
@@ -306,7 +311,7 @@ export async function completeBooking(panditId: string, bookingId: string) {
     pandit: panditId,
     type: "payment_verified",
     title: "Puja Completed",
-    body: `You completed "${booking.package?.name ?? "the puja"}" for ${booking.customerSnapshot?.name ?? "the customer"}.`,
+    body: `You completed "${pujaNameOf(booking) ?? "the puja"}" for ${booking.customerSnapshot?.name ?? "the customer"}.`,
     booking: booking._id,
   });
 
@@ -465,12 +470,14 @@ export async function listReviews(panditId: string, opts: { rating?: number; pag
   return {
     items: reviews.map((r) => {
       const b = r.booking ? byId.get(String(r.booking)) : undefined;
-      const pujaName = (b?.pooja as { name?: string } | undefined)?.name || b?.package?.name || null;
+      const pujaName = b ? pujaNameOf(b as never) : null;
+      const packageName = b?.package?.name || null;
       return {
         id: String(r._id),
         booking_id: b ? String(b._id) : null,
         puja_name: pujaName,
-        puja_type: pujaName,
+        puja_type: packageName ?? pujaName,
+        package_name: packageName,
         rating: r.rating,
         comment: r.comment ?? "",
         customer_name: maskName(r.customerName),
@@ -612,7 +619,7 @@ export async function getEarnings(panditId: string, range?: string, from?: strin
   const pandit = await getOwnedPandit(panditId);
   const pct = (pandit.commissionPercent || 0) / 100;
 
-  const completed = await BookingModel.find(completedBookingsFilter(panditId));
+  const completed = await BookingModel.find(completedBookingsFilter(panditId)).populate("pooja", "name").populate("festival", "name");
   const byDay = new Map<string, number>();
   for (const b of completed) {
     if (b.panditExecution?.depositStatus === "pending") continue;
@@ -627,7 +634,7 @@ export async function getEarnings(panditId: string, range?: string, from?: strin
 
   const pujaTypeCounts = new Map<string, number>();
   for (const b of completed) {
-    const type = b.package?.name || "Puja";
+    const type = pujaNameOf(b) || "Puja";
     pujaTypeCounts.set(type, (pujaTypeCounts.get(type) ?? 0) + 1);
   }
 

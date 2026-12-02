@@ -77,18 +77,32 @@ export function grandTotalOf(booking: BookingDoc) {
   return totalAmountOf(booking) + (booking.panditExecution?.extraAmount || 0) + extraAssetsTotalOf(booking);
 }
 
+function refName(value: unknown): string | null {
+  const name = value && typeof value === "object" ? (value as { name?: unknown }).name : null;
+  return typeof name === "string" && name.trim() ? name.trim() : null;
+}
+
+/** The puja the customer booked ("Satyanarayan Katha") — not the package ("Basic Katha"). */
+export function pujaNameOf(booking: BookingDoc): string | null {
+  return refName(booking.pooja) ?? refName(booking.festival) ?? null;
+}
+
 export function toBookingJson(booking: BookingDoc) {
   const exec = booking.panditExecution ?? {};
   const totalAmount = totalAmountOf(booking);
   const extraAssetsTotal = extraAssetsTotalOf(booking);
   const customer = booking.customerSnapshot ?? {};
-  const pujaName = booking.package?.name || (booking.pooja as unknown as { name?: string })?.name || "Puja";
+  const packageName = booking.package?.name || null;
+  // Falls back to the package name only for old bookings whose puja record is gone.
+  const pujaName = pujaNameOf(booking) ?? packageName ?? "Puja";
 
   return {
     id: booking._id.toString(),
     booking_ref: booking.bookingId,
     puja_name: pujaName,
-    puja_type: pujaName,
+    // The chosen package ("Basic Katha"); also sent as package_name. Falls back to the puja name.
+    puja_type: packageName ?? pujaName,
+    package_name: packageName,
     booking_date: booking.poojaDate.toISOString(),
     start_time: booking.poojaDate.toISOString(),
     expected_duration_minutes: 90,
