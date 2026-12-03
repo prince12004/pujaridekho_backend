@@ -1,3 +1,4 @@
+import { joinPujaNames } from "./booking-pujas.js";
 import type { PanditDocument } from "../models/pandit.model.js";
 import type { BookingDocument } from "../models/booking.model.js";
 import type { HydratedDocument } from "mongoose";
@@ -84,7 +85,10 @@ function refName(value: unknown): string | null {
 
 /** The puja the customer booked ("Satyanarayan Katha") — not the package ("Basic Katha"). */
 export function pujaNameOf(booking: BookingDoc): string | null {
-  return refName(booking.pooja) ?? refName(booking.festival) ?? null;
+  const main = refName(booking.pooja) ?? refName(booking.festival);
+  if (!main) return null;
+  // Several pujas on one booking read as "A + B" (the pandit needs to know about all of them).
+  return joinPujaNames(main, booking);
 }
 
 export function toBookingJson(booking: BookingDoc) {
@@ -95,6 +99,9 @@ export function toBookingJson(booking: BookingDoc) {
   const packageName = booking.package?.name || null;
   // Falls back to the package name only for old bookings whose puja record is gone.
   const pujaName = pujaNameOf(booking) ?? packageName ?? "Puja";
+  const pujaList = booking.pujaItems?.length
+    ? booking.pujaItems.map((i) => ({ name: i.name, package_name: i.packageName ?? null, quantity: i.quantity }))
+    : [{ name: refName(booking.pooja) ?? refName(booking.festival) ?? pujaName, package_name: packageName, quantity: 1 }];
 
   return {
     id: booking._id.toString(),
@@ -103,6 +110,8 @@ export function toBookingJson(booking: BookingDoc) {
     // The chosen package ("Basic Katha"); also sent as package_name. Falls back to the puja name.
     puja_type: packageName ?? pujaName,
     package_name: packageName,
+    // Every puja on the booking (a single entry for ordinary bookings).
+    pujas: pujaList,
     booking_date: booking.poojaDate.toISOString(),
     start_time: booking.poojaDate.toISOString(),
     expected_duration_minutes: 90,

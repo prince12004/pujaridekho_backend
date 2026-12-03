@@ -52,6 +52,21 @@ const packageSnapshotSchema = new Schema(
   { _id: false },
 );
 
+// The pujas of an admin-created (offline) booking: one entry per selected puja, with its own
+// package, quantity and price. `pooja` / `package` on the booking mirror the first entry and
+// pricing.packagePrice is the sum of the subtotals, so everything that reads those still works.
+const pujaItemSchema = new Schema({
+  pooja: { type: Schema.Types.ObjectId, ref: "Pooja", required: true },
+  // Snapshots, so the booking still reads correctly if the puja or package is later renamed.
+  name: { type: String, required: true },
+  packageName: { type: String },
+  quantity: { type: Number, required: true, min: 1, max: 99, default: 1 },
+  unitPrice: { type: Number, required: true, min: 0 },
+  // The catalogue price at booking time (differs from unitPrice when the admin agreed another price).
+  listPrice: { type: Number, min: 0 },
+  subtotal: { type: Number, required: true, min: 0 },
+});
+
 const selectedSamagriSchema = new Schema(
   {
     name: { type: String, required: true },
@@ -245,6 +260,9 @@ const bookingSchema = new Schema(
     pooja: { type: Schema.Types.ObjectId, ref: "Pooja" },
     festival: { type: Schema.Types.ObjectId, ref: "Festival", default: null },
     package: { type: packageSnapshotSchema },
+    pujaItems: { type: [pujaItemSchema], default: [] },
+    // Sent by the admin form; stops a double submit from creating two bookings.
+    offlineRequestId: { type: String },
     selectedSamagri: { type: [selectedSamagriSchema], default: [] },
 
     address: { type: String },
@@ -316,6 +334,7 @@ const bookingSchema = new Schema(
   { timestamps: true },
 );
 
+bookingSchema.index({ offlineRequestId: 1 }, { unique: true, sparse: true });
 bookingSchema.index({ status: 1, createdAt: -1 });
 bookingSchema.index({ createdAt: -1 });
 bookingSchema.index({ customer: 1 });

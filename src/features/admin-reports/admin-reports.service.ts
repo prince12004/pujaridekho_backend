@@ -50,7 +50,20 @@ export async function getReportsOverview() {
     OrderModel.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
     BookingModel.aggregate([
       { $match: { pooja: { $ne: null } } },
-      { $group: { _id: "$pooja", count: { $sum: 1 } } },
+      // Every puja of a multi-puja booking counts (times its quantity), not just the first.
+      {
+        $project: {
+          lines: {
+            $cond: [
+              { $gt: [{ $size: { $ifNull: ["$pujaItems", []] } }, 0] },
+              { $map: { input: "$pujaItems", as: "i", in: { pooja: "$$i.pooja", qty: "$$i.quantity" } } },
+              [{ pooja: "$pooja", qty: 1 }],
+            ],
+          },
+        },
+      },
+      { $unwind: "$lines" },
+      { $group: { _id: "$lines.pooja", count: { $sum: "$lines.qty" } } },
       { $sort: { count: -1 } },
       { $limit: 5 },
       { $lookup: { from: "poojas", localField: "_id", foreignField: "_id", as: "pooja" } },

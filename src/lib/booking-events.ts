@@ -3,6 +3,7 @@ import { FestivalModel } from "../models/festival.model.js";
 import { PanditModel } from "../models/pandit.model.js";
 import { PoojaModel } from "../models/pooja.model.js";
 import { notifyCustomer } from "./notify-customer.js";
+import { joinPujaNames } from "./booking-pujas.js";
 import { bookingWhen, notifyPandit } from "./notify-pandit.js";
 
 // Customer notifications (in-app + push) for every booking and order event,
@@ -33,6 +34,7 @@ interface BookingLike {
   festival?: unknown;
   pandit?: unknown;
   package?: { name?: string | null } | null;
+  pujaItems?: { name?: string | null; quantity?: number | null }[] | null;
   poojaDate?: Date | null;
   poojaTime?: string | null;
   paymentStatus?: string | null;
@@ -56,7 +58,7 @@ export function formatPoojaDate(date?: Date | null) {
   return new Date(date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 }
 
-async function poojaName(booking: BookingLike) {
+async function mainPoojaName(booking: BookingLike) {
   const fromRef = populatedName(booking.pooja, "name") ?? populatedName(booking.festival, "name");
   if (fromRef) return fromRef;
   const poojaId = refId(booking.pooja);
@@ -70,6 +72,10 @@ async function poojaName(booking: BookingLike) {
     if (f?.name) return f.name;
   }
   return booking.package?.name || "puja";
+}
+
+async function poojaName(booking: BookingLike) {
+  return joinPujaNames(await mainPoojaName(booking), booking);
 }
 
 async function panditName(booking: BookingLike) {

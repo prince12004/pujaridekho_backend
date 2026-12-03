@@ -84,6 +84,18 @@ const offlineBookingSchema = z.object({
       dakshinaIncluded: z.boolean().optional(),
     })
     .optional(),
+  items: z
+    .array(
+      z.object({
+        pooja: z.string().min(1, "Select a puja"),
+        packageName: z.string().optional(),
+        quantity: z.number().int().min(1, "Quantity must be at least 1").max(99).optional(),
+        unitPrice: z.number().min(0, "Price can't be negative").optional(),
+      }),
+    )
+    .max(20)
+    .optional(),
+  offlineRequestId: z.string().min(8).max(80).optional(),
   selectedSamagri: z.array(z.object({ name: z.string(), price: z.number().min(0) })).optional(),
   address: z.string().optional(),
   city: z.string().optional(),

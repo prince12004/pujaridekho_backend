@@ -12,6 +12,7 @@ import { findOrCreateCustomerByMobile } from "../admin-customers/admin-customers
 import { ADVANCE_AMOUNT } from "../payments/payments.service.js";
 import { generateReachedOtp } from "../../lib/otp.js";
 import { createBookingWithUniqueId } from "../../lib/booking-id.js";
+import { resolvePackagePrice } from "../../lib/pooja-pricing.js";
 
 export { generateBookingId } from "../../lib/booking-id.js";
 
@@ -190,6 +191,9 @@ interface OfflineBookingInput {
   pooja?: string;
   festival?: string;
   package?: Record<string, unknown>;
+  /** The selected pujas; price comes from the catalogue unless the admin agreed another one. */
+  items?: PujaItemInput[];
+  offlineRequestId?: string;
   selectedSamagri?: { name: string; price: number }[];
   address?: string;
   city?: string;
@@ -206,10 +210,60 @@ interface OfflineBookingInput {
   referral?: Record<string, unknown>;
 }
 
-export async function createOfflineBooking(input: OfflineBookingInput, adminId: string) {
-  const customer = await findOrCreateCustomerByMobile(input.customer);
+export interface PujaItemInput {
+  pooja: string;
+  packageName?: string;
+  quantity?: number;
+  unitPrice?: number;
+}
 
-  if (input.pooja) {
+const normalizeName = (v?: string | null) => (v ?? "").trim().toLowerCase();
+
+/** Checks every selected puja and package against the catalogue and prices them. */
+async function buildPujaItems(inputs: PujaItemInput[], city?: string) {
+  const items = [];
+  let flags: { samagriIncluded?: boolean; dakshinaIncluded?: boolean } = {};
+  for (const [index, input] of inputs.entries()) {
+    const label = `Puja ${index + 1}`;
+    if (!isValidObjectId(input.pooja)) throw ApiError.badRequest(`${label}: the selected puja is invalid`);
+    const pooja = await PoojaModel.findById(input.pooja).select("name status startingPrice packages").lean();
+    if (!pooja || pooja.status !== "published") throw ApiError.badRequest(`${label}: the selected puja is not available`);
+
+    const packages = pooja.packages ?? [];
+    let listPrice = pooja.startingPrice ?? 0;
+    let packageName: string | undefined;
+    if (packages.length) {
+      if (!input.packageName) throw ApiError.badRequest(`${pooja.name}: select a package`);
+      const pkg = packages.find((p) => normalizeName(p.name) === normalizeName(input.packageName));
+      if (!pkg) throw ApiError.badRequest(`${pooja.name}: the package "${input.packageName}" does not exist for this puja`);
+      packageName = pkg.name;
+      listPrice = resolvePackagePrice(pkg, city);
+      if (index === 0) flags = { samagriIncluded: pkg.samagriIncluded, dakshinaIncluded: pkg.dakshinaIncluded };
+    } else {
+      packageName = "Standard";
+    }
+
+    const quantity = input.quantity ?? 1;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw ApiError.badRequest(`${pooja.name}: quantity must be between 1 and 99`);
+    const unitPrice = input.unitPrice ?? listPrice;
+    if (!(unitPrice >= 0)) throw ApiError.badRequest(`${pooja.name}: enter a valid price`);
+    items.push({ pooja: pooja._id, name: pooja.name, packageName, quantity, unitPrice, listPrice, subtotal: unitPrice * quantity });
+  }
+  return { items, flags };
+}
+
+export async function createOfflineBooking(input: OfflineBookingInput, adminId: string) {
+  // The same form submitted twice returns the booking that was already made.
+  if (input.offlineRequestId) {
+    const existing = await BookingModel.findOne({ offlineRequestId: input.offlineRequestId });
+    if (existing) return existing;
+  }
+
+  // Everything is checked before anything (including a new customer) is written.
+  if (input.serviceType === "pooja" && !input.items?.length && !input.pooja) {
+    throw ApiError.badRequest("Select at least one puja");
+  }
+  if (input.pooja && !input.items?.length) {
     const poojaExists = await PoojaModel.exists({ _id: input.pooja });
     if (!poojaExists) throw ApiError.badRequest("Selected pooja does not exist");
   }
@@ -217,17 +271,29 @@ export async function createOfflineBooking(input: OfflineBookingInput, adminId: 
     const festivalExists = await FestivalModel.exists({ _id: input.festival });
     if (!festivalExists) throw ApiError.badRequest("Selected festival does not exist");
   }
+  const { items, flags } = await buildPujaItems(input.items ?? [], input.city);
+  const itemsTotal = items.reduce((sum, i) => sum + i.subtotal, 0);
+  const discount = (input.pricing?.discount as number | undefined) ?? 0;
+  if (items.length && discount > itemsTotal) throw ApiError.badRequest("The discount can't be more than the total of the selected pujas");
 
   const reachedOtp = await generateReachedOtp();
+
+  // Two submits for a brand-new number can both try to create the customer; the second then finds it.
+  const customer = await findOrCreateCustomerByMobile(input.customer).catch((err: { code?: number }) => {
+    if (err?.code === 11000) return findOrCreateCustomerByMobile(input.customer);
+    throw err;
+  });
 
   const totalPaid = (input.payments ?? []).reduce(
     (sum, p) => sum + (typeof p.amount === "number" ? p.amount : 0),
     0,
   );
-  const finalAmount = computeFinalAmount(input.pricing ?? {});
+  // With selected pujas the package price is their total (worked out here, not taken from the browser).
+  const combinedPricing: Record<string, unknown> = { ...(input.pricing ?? {}), ...(items.length ? { packagePrice: itemsTotal } : {}) };
+  const finalAmount = computeFinalAmount(combinedPricing);
   const advanceAmount = typeof input.pricing?.advanceAmount === "number" ? input.pricing.advanceAmount : 0;
   const pricing = {
-    ...input.pricing,
+    ...combinedPricing,
     finalAmount,
     remainingAmount: Math.max(finalAmount - advanceAmount, 0),
   };
@@ -237,9 +303,11 @@ export async function createOfflineBooking(input: OfflineBookingInput, adminId: 
     customer: customer._id,
     customerSnapshot: { name: customer.name, mobile: customer.mobile, email: customer.email },
     serviceType: input.serviceType,
-    pooja: input.pooja,
+    pooja: items[0]?.pooja ?? input.pooja,
     festival: input.festival,
-    package: input.package,
+    package: items.length ? { name: items[0].packageName, price: items[0].unitPrice, ...flags } : input.package,
+    pujaItems: items,
+    offlineRequestId: input.offlineRequestId,
     selectedSamagri: input.selectedSamagri ?? [],
     address: input.address,
     city: input.city,
@@ -262,7 +330,15 @@ export async function createOfflineBooking(input: OfflineBookingInput, adminId: 
     panditExecution: { reachedOtpHash: reachedOtp.hash, reachedOtpPlain: reachedOtp.plain },
   };
 
-  const created = await createBookingWithUniqueId(doc);
+  let created;
+  try {
+    created = await createBookingWithUniqueId(doc);
+  } catch (err) {
+    // Two copies of the same submit arriving together: the unique request id lets only one in.
+    const existing = input.offlineRequestId ? await BookingModel.findOne({ offlineRequestId: input.offlineRequestId }) : null;
+    if (existing) return existing;
+    throw err;
+  }
   if (input.pandit) await notifyBookingEvent(created, "pandit_assigned");
   return created;
 }
@@ -336,6 +412,16 @@ export async function updateBookingDetails(id: string, input: UpdateBookingDetai
       ? selectedSamagri.reduce((sum, item) => sum + item.price, 0)
       : undefined;
     Object.assign(booking.pricing, pricing, samagriCharges != null ? { samagriCharges } : {});
+    // Bookings made of puja items: with several pujas (or quantities) the package price is always
+    // their total; with a single one, editing the package price edits that item.
+    const items = booking.pujaItems ?? [];
+    if (items.length === 1 && items[0].quantity === 1 && pricing?.packagePrice != null) {
+      items[0].unitPrice = pricing.packagePrice as number;
+      items[0].subtotal = pricing.packagePrice as number;
+      if (booking.package) booking.package.price = pricing.packagePrice as number;
+    } else if (items.length) {
+      booking.pricing!.packagePrice = items.reduce((sum, i) => sum + i.subtotal, 0);
+    }
     booking.pricing.finalAmount = computeFinalAmount(booking.pricing);
     booking.pricing.remainingAmount = Math.max(
       booking.pricing.finalAmount - (booking.pricing.advanceAmount ?? 0),

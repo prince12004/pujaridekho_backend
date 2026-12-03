@@ -6,6 +6,7 @@ import { notifyCustomer } from "../lib/notify-customer.js";
 import { BookingModel } from "../models/booking.model.js";
 import { FestivalModel } from "../models/festival.model.js";
 import { PoojaModel } from "../models/pooja.model.js";
+import { joinPujaNames } from "../lib/booking-pujas.js";
 
 // Booking reminders (in-app + push), checked every 15 minutes:
 //   day before   — from 6:00 PM IST the day before the puja (confirmed bookings)
@@ -42,7 +43,7 @@ export function parseStartTime(poojaTime?: string | null) {
 }
 
 const nameCache = new Map<string, string>();
-async function poojaNameOf(b: { pooja?: unknown; festival?: unknown; package?: { name?: string | null } | null }) {
+async function mainPoojaNameOf(b: { pooja?: unknown; festival?: unknown; package?: { name?: string | null } | null }) {
   const id = b.pooja ? String(b.pooja) : b.festival ? `f:${String(b.festival)}` : null;
   if (id && nameCache.has(id)) return nameCache.get(id)!;
   let name: string | undefined;
@@ -51,6 +52,10 @@ async function poojaNameOf(b: { pooja?: unknown; festival?: unknown; package?: {
   const result = name || b.package?.name || "puja";
   if (id) nameCache.set(id, result);
   return result;
+}
+
+async function poojaNameOf(b: { pooja?: unknown; festival?: unknown; package?: { name?: string | null } | null; pujaItems?: { name?: string | null; quantity?: number | null }[] | null }) {
+  return joinPujaNames(await mainPoojaNameOf(b), b);
 }
 
 type ReminderKind = "dayBeforeSentAt" | "twoHourSentAt" | "paymentSentAt";

@@ -97,13 +97,21 @@ export async function getMyInvoiceDetail(customerId: string, type: "booking" | "
           : undefined,
       muhurat: await resolveMuhuratDetails(booking.muhuratSlot),
       lineItems: [
-        {
-          name:
-            (booking.pooja as unknown as { name?: string } | undefined)?.name ??
-            (booking.festival as unknown as { name?: string } | undefined)?.name ??
-            "Pooja Booking",
-          amount: booking.pricing?.packagePrice ?? 0,
-        },
+        // One line per puja when the booking has puja items, otherwise the single service.
+        ...(booking.pujaItems?.length
+          ? booking.pujaItems.map((p) => ({
+              name: `${p.name}${p.packageName ? ` (${p.packageName})` : ""}${p.quantity > 1 ? ` × ${p.quantity}` : ""}`,
+              amount: p.subtotal,
+            }))
+          : [
+              {
+                name:
+                  (booking.pooja as unknown as { name?: string } | undefined)?.name ??
+                  (booking.festival as unknown as { name?: string } | undefined)?.name ??
+                  "Pooja Booking",
+                amount: booking.pricing?.packagePrice ?? 0,
+              },
+            ]),
         ...(booking.pricing?.samagriCharges ? [{ name: "Samagri", amount: booking.pricing.samagriCharges }] : []),
       ],
       discount: booking.pricing?.discount ?? 0,
