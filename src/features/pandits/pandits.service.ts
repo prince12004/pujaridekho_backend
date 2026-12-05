@@ -13,7 +13,7 @@ export interface PublicListPanditsQuery {
 
 // Only these fields are public. Contact details, commission, certificates and
 // account flags stay private (they were previously returned to anyone).
-const PUBLIC_FIELDS = "fullName photo bio experienceYears languages qualifications specializations cities serviceAreas featured createdAt";
+const PUBLIC_FIELDS = "fullName photo bio experienceYears languages qualifications specializations cities serviceAreas featured rating createdAt";
 const PUBLIC_FILTER = { accountStatus: "active", verificationStatus: "verified" };
 // Bookings are rarely moved to "completed" after the puja, so a puja counts as
 // done when it was assigned to this pandit, its date has passed and it wasn't
@@ -28,7 +28,7 @@ export function panditSlug(fullName: string) {
         .replace(/^-+|-+$/g, "");
 }
 
-/** Real numbers for the public profile: completed bookings and approved reviews. */
+/** Public profile stats: approved reviews take priority over the admin-maintained rating. */
 async function attachStats<T extends { _id: unknown; fullName: string; toObject?: () => Record<string, unknown> }>(pandits: T[]) {
     const ids = pandits.map((p) => p._id);
     const [completed, reviews] = await Promise.all([
@@ -50,12 +50,12 @@ async function attachStats<T extends { _id: unknown; fullName: string; toObject?
         const plain = (typeof p.toObject === "function" ? p.toObject() : p) as Record<string, unknown>;
         const { displayOrder: _order, ...publicFields } = plain;
         void _order;
+        const adminRating = typeof publicFields.rating === "number" ? publicFields.rating : 0;
         return {
             ...publicFields,
             slug: panditSlug(p.fullName),
             completedPoojas: completedById.get(String(p._id)) ?? 0,
-            // 0 when there are no approved reviews yet — the site shows "New".
-            rating: r ? Math.round(r.avg * 10) / 10 : 0,
+            rating: r ? Math.round(r.avg * 10) / 10 : adminRating,
             reviewCount: r?.count ?? 0,
         };
     });
