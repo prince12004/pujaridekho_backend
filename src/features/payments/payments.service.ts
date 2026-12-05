@@ -6,6 +6,7 @@ import { env } from "../../config/env.js";
 import { BookingModel } from "../../models/booking.model.js";
 import { OrderModel } from "../../models/order.model.js";
 import { ConsultationModel, CONSULTATION_FEE } from "../../models/consultation.model.js";
+import { clearSiteStatsCache } from "../stats/stats.service.js";
 
 export const ADVANCE_AMOUNT = 99;
 
@@ -171,6 +172,7 @@ export async function handlePayUCallback(body: PayUCallbackBody) {
         if (finalAmount > 0 && totalPaid >= finalAmount) booking.pricing!.totalAmountStatus = "received";
       }
       await booking.save();
+      if (succeeded) clearSiteStatsCache();
 
       await notifyBookingEvent(booking, succeeded ? "payment_received" : "payment_failed", { amount: Number(body.amount) });
     }

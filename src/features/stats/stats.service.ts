@@ -14,6 +14,9 @@ import { getOrCreateSettings } from "../settings/settings.service.js";
 // that never had a pandit assigned is not counted. Booking statuses are rarely
 // moved all the way to "completed" today, so counting only that status would
 // always show 0.
+// "Families served" = distinct customers with at least one confirmed booking,
+// so the same customer is counted only once, including when a new web booking
+// is confirmed before the puja date.
 const PERFORMED_STATUSES = [
   "payment_received",
   "booking_confirmed",
@@ -27,8 +30,21 @@ const PERFORMED_STATUSES = [
   "rescheduled",
 ];
 
+const CONFIRMED_FAMILY_STATUSES = [
+  "payment_received",
+  "booking_confirmed",
+  "pandit_assignment_pending",
+  "pandit_assigned",
+  "pandit_accepted",
+  "pandit_on_the_way",
+  "pooja_started",
+  "pooja_completed",
+  "closed",
+  "rescheduled",
+];
+
 let cache: { at: number; data: SiteStats } | null = null;
-const TTL_MS = 10 * 60 * 1000;
+const TTL_MS = 60 * 1000;
 
 export interface SiteStats {
   verifiedPandits: number;
@@ -54,7 +70,10 @@ export async function getSiteStats(): Promise<SiteStats> {
     // Same rule as the public pandit list: verified AND active.
     PanditModel.countDocuments({ verificationStatus: "verified", accountStatus: "active" }),
     BookingModel.countDocuments(performed),
-    BookingModel.distinct("customer", performed).then((ids) => ids.length),
+    BookingModel.distinct("customer", {
+      customer: { $ne: null },
+      status: { $in: CONFIRMED_FAMILY_STATUSES },
+    }).then((ids) => ids.length),
     BookingModel.countDocuments({ ...hasPandit, status: { $in: PERFORMED_STATUSES }, poojaDate: { $gte: monthAgo, $lt: now } }),
     CityModel.countDocuments({ status: "published" }),
     ReviewModel.aggregate([{ $match: { status: "approved" } }, { $group: { _id: null, avg: { $avg: "$rating" }, n: { $sum: 1 } } }]),
