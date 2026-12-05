@@ -9,6 +9,8 @@ import {
   contactCountsFor,
   convertApplicationToPandit,
   createPandit,
+  deletePanditContact,
+  deletePanditContacts,
   deletePandit,
   getPanditApplicationById,
   getPanditById,
@@ -112,6 +114,31 @@ export const exportPanditContacts = asyncHandler(async (req: Request, res: Respo
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="pandit-${safeName}-contacts.csv"`);
   res.send("\uFEFF" + csv);
+});
+
+const contactIdSchema = z.string().regex(/^[a-f0-9]{24}$/i, "Invalid contact id");
+
+export const removePanditContact = asyncHandler(async (req: Request, res: Response) => {
+  const contactId = contactIdSchema.parse(req.params.contactId);
+  const result = await deletePanditContact(req.params.id, contactId);
+  await recordAuditLog(req, req.admin!, {
+    action: "delete",
+    entityType: "PanditContact",
+    entityId: contactId,
+    description: `Deleted an uploaded phone contact for pandit ${req.params.id}`,
+  });
+  sendSuccess(res, result, "Contact deleted");
+});
+
+export const removePanditContacts = asyncHandler(async (req: Request, res: Response) => {
+  const result = await deletePanditContacts(req.params.id);
+  await recordAuditLog(req, req.admin!, {
+    action: "delete",
+    entityType: "PanditContacts",
+    entityId: req.params.id,
+    description: `Deleted ${result.deletedCount} uploaded phone contacts for pandit ${req.params.id}`,
+  });
+  sendSuccess(res, result, "Pandit contacts deleted");
 });
 
 export const getPandit = asyncHandler(async (req: Request, res: Response) => {

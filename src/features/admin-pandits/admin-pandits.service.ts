@@ -85,6 +85,19 @@ export async function panditContactsCsv(panditId: string) {
   return { csv: lines.join("\r\n") + "\r\n", count: rows.length };
 }
 
+export async function deletePanditContact(panditId: string, contactId: string) {
+  await getPanditById(panditId);
+  const result = await PanditContactModel.deleteOne({ _id: contactId, pandit: panditId });
+  if (result.deletedCount === 0) throw ApiError.notFound("Pandit contact not found");
+  return { deletedCount: result.deletedCount };
+}
+
+export async function deletePanditContacts(panditId: string) {
+  await getPanditById(panditId);
+  const result = await PanditContactModel.deleteMany({ pandit: panditId });
+  return { deletedCount: result.deletedCount };
+}
+
 export async function getPanditById(id: string) {
   const pandit = await PanditModel.findById(id);
   if (!pandit) throw ApiError.notFound("Pandit not found");

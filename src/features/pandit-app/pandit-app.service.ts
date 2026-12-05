@@ -249,10 +249,8 @@ export async function submitExtraAmount(panditId: string, bookingId: string, amo
   const method = execution?.paymentMethod;
   const isSettled =
     isCompleted &&
-    (booking.status === "closed" ||
-      execution?.depositStatus === "deposited" ||
-      Boolean(execution?.depositedAt) ||
-      remainingCompanyDueOf(execution, onlinePlatformCollectedOf(booking)) <= 0);
+    (execution?.depositStatus === "deposited" ||
+      Boolean(execution?.depositedAt));
 
   if (isSettled) {
     throw new ApiError(422, "Extra amount can no longer be changed after settlement.");
@@ -270,7 +268,7 @@ export async function submitExtraAmount(panditId: string, bookingId: string, amo
   const filter: Record<string, unknown> = {
     _id: booking._id,
     pandit: panditId,
-    status: { $nin: [...CLOSED_STATUSES, "closed"] },
+    status: { $nin: CLOSED_STATUSES },
     "panditExecution.depositStatus": { $ne: "deposited" },
     "panditExecution.depositedAt": null,
   };

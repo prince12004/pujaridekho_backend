@@ -5,6 +5,8 @@ import {
   getPandits,
   getPanditContacts,
   exportPanditContacts,
+  removePanditContact,
+  removePanditContacts,
   getPandit,
   postPandit,
   patchPandit,
@@ -33,6 +35,8 @@ adminPanditsRouter.post(
 adminPanditsRouter.get("/", requirePermission(PERMISSIONS.PANDITS_VIEW), getPandits);
 adminPanditsRouter.get("/:id/contacts", requirePermission(PERMISSIONS.PANDIT_CONTACTS_VIEW), getPanditContacts);
 adminPanditsRouter.get("/:id/contacts/export", requirePermission(PERMISSIONS.PANDIT_CONTACTS_VIEW), exportPanditContacts);
+adminPanditsRouter.delete("/:id/contacts/:contactId", requirePermission(PERMISSIONS.PANDITS_MANAGE), removePanditContact);
+adminPanditsRouter.delete("/:id/contacts", requirePermission(PERMISSIONS.PANDITS_MANAGE), removePanditContacts);
 adminPanditsRouter.get("/:panditId/bookings", requirePermission(PERMISSIONS.PANDITS_VIEW), getPanditBookings);
 adminPanditsRouter.get("/:id", requirePermission(PERMISSIONS.PANDITS_VIEW), getPandit);
 adminPanditsRouter.post("/", requirePermission(PERMISSIONS.PANDITS_MANAGE), postPandit);
