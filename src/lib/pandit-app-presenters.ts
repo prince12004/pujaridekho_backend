@@ -2,6 +2,7 @@ import { joinPujaNames } from "./booking-pujas.js";
 import type { PanditDocument } from "../models/pandit.model.js";
 import type { BookingDocument } from "../models/booking.model.js";
 import type { HydratedDocument } from "mongoose";
+import { onlinePlatformCollectedOf, remainingCompanyDueOf } from "./pandit-settlements.js";
 
 /**
  * JSON shapes for the pujaripandit_app mobile client (pandit-auth +
@@ -139,13 +140,16 @@ export function toBookingJson(booking: BookingDoc) {
     puja_started_at: exec.startedAt ? exec.startedAt.toISOString() : null,
     puja_completed_at: exec.completedAt ? exec.completedAt.toISOString() : null,
     payment_method: exec.paymentMethod ? exec.paymentMethod.toUpperCase() : null,
+    payment_proof_url: exec.paymentProofUrl ?? null,
     payment_status:
       exec.completedAt && exec.paymentStatus === "verified"
         ? "COMPLETED"
         : (exec.paymentStatus ?? "pending").toUpperCase(),
     booking_status: deriveBookingStatus(booking),
-    company_due_amount: exec.companyDueAmount || 0,
-    deposit_status: (exec.depositStatus ?? "not_applicable").toUpperCase(),
+    company_due_amount: remainingCompanyDueOf(exec, onlinePlatformCollectedOf(booking)),
+    settled_amount: exec.settledAmount || 0,
+    deposit_status:
+      (exec.depositStatus === "partially_deposited" ? "pending" : (exec.depositStatus ?? "not_applicable")).toUpperCase(),
     deposit_id: exec.depositId ? exec.depositId.toString() : null,
     deposited_at: exec.depositedAt ? exec.depositedAt.toISOString() : null,
     images: (exec.images ?? []).map((img, idx) => ({

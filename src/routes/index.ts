@@ -6,6 +6,7 @@ import { adminPoojaCategoriesRouter } from "../features/admin-pooja-categories/a
 import { adminPoojasRouter } from "../features/admin-poojas/admin-poojas.routes.js";
 import { adminSamagriTemplatesRouter } from "../features/admin-samagri-templates/admin-samagri-templates.routes.js";
 import { adminPanditsRouter } from "../features/admin-pandits/admin-pandits.routes.js";
+import { adminPanditCollectionsRouter } from "../features/admin-pandit-collections/admin-pandit-collections.routes.js";
 import { adminBookingsRouter } from "../features/admin-bookings/admin-bookings.routes.js";
 import { adminCustomersRouter } from "../features/admin-customers/admin-customers.routes.js";
 import { adminRolesRouter } from "../features/admin-roles/admin-roles.routes.js";
@@ -95,6 +96,7 @@ apiRouter.use("/admin/pooja-categories", adminPoojaCategoriesRouter);
 apiRouter.use("/admin/poojas", adminPoojasRouter);
 apiRouter.use("/admin/samagri-templates", adminSamagriTemplatesRouter);
 apiRouter.use("/admin/pandits", adminPanditsRouter);
+apiRouter.use("/admin/pandit-collections", adminPanditCollectionsRouter);
 apiRouter.use("/admin/bookings", adminBookingsRouter);
 apiRouter.use("/admin/customers", adminCustomersRouter);
 apiRouter.use("/admin/roles", adminRolesRouter);

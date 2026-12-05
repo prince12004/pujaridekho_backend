@@ -19,6 +19,11 @@ import {
   toPanditProfileJson,
   totalAmountOf,
 } from "../../lib/pandit-app-presenters.js";
+import {
+  onlinePlatformCollectedOf,
+  recordPanditSettlement,
+  remainingCompanyDueOf,
+} from "../../lib/pandit-settlements.js";
 import type { HydratedDocument } from "mongoose";
 
 type BookingDoc = HydratedDocument<BookingDocument>;
@@ -243,9 +248,11 @@ export async function submitExtraAmount(panditId: string, bookingId: string, amo
   const isCompleted = Boolean(completedAt) || ["pooja_completed", "closed", "completed", "company_payment_due"].includes(booking.status);
   const method = execution?.paymentMethod;
   const isSettled =
-    booking.status === "closed" ||
-    execution?.depositStatus === "deposited" ||
-    Boolean(execution?.depositId || execution?.depositedAt);
+    isCompleted &&
+    (booking.status === "closed" ||
+      execution?.depositStatus === "deposited" ||
+      Boolean(execution?.depositedAt) ||
+      remainingCompanyDueOf(execution, onlinePlatformCollectedOf(booking)) <= 0);
 
   if (isSettled) {
     throw new ApiError(422, "Extra amount can no longer be changed after settlement.");
@@ -265,7 +272,6 @@ export async function submitExtraAmount(panditId: string, bookingId: string, amo
     pandit: panditId,
     status: { $nin: [...CLOSED_STATUSES, "closed"] },
     "panditExecution.depositStatus": { $ne: "deposited" },
-    "panditExecution.depositId": null,
     "panditExecution.depositedAt": null,
   };
   if (isCompleted) {
@@ -311,18 +317,34 @@ export async function submitExtraAssets(
   return toBookingJson(booking);
 }
 
-export async function submitPayment(panditId: string, bookingId: string, method: string, collectedAmount: number) {
+export async function submitPayment(
+  panditId: string,
+  bookingId: string,
+  method: string,
+  collectedAmount: number,
+  paymentProof?: Express.Multer.File,
+) {
   const booking = await getActionableBooking(panditId, bookingId);
   if (booking.panditExecution?.paymentMethod) {
     throw new ApiError(422, "Payment is already recorded for this booking.");
   }
   const normalizedMethod = method?.toLowerCase() === "online" ? "online" : "cash";
+  if (normalizedMethod === "online" && !paymentProof) {
+    throw new ApiError(422, "Attach a payment proof for online payments.");
+  }
+  if (normalizedMethod === "cash" && paymentProof) {
+    throw new ApiError(422, "Payment proof is only accepted for online payments.");
+  }
   if (normalizedMethod === "cash" && !(collectedAmount > 0)) {
     throw new ApiError(422, "Enter a valid collected amount.");
   }
 
+  const savedProof = paymentProof
+    ? await saveFile(paymentProof.buffer, paymentProof.originalname, paymentProof.mimetype)
+    : null;
   booking.panditExecution!.paymentMethod = normalizedMethod;
   booking.panditExecution!.collectedAmount = collectedAmount;
+  booking.panditExecution!.paymentProofUrl = savedProof?.url ?? null;
   booking.panditExecution!.companyDueAmount = normalizedMethod === "online" ? 0 : totalAmountOf(booking);
   booking.panditExecution!.paymentStatus = "submitted";
   await booking.save();
@@ -371,15 +393,17 @@ export async function duesSummary(panditId: string) {
   const completed = await BookingModel.find(completedBookingsFilter(panditId));
 
   const completedToday = completed.filter((b) => isSameDay(b.panditExecution!.completedAt as Date, now));
-  const pending = completed.filter((b) => b.panditExecution?.depositStatus === "pending");
+  const pending = completed.filter((b) =>
+    ["pending", "partially_deposited"].includes(b.panditExecution?.depositStatus ?? ""),
+  );
 
   let todayDue = 0;
   let overdue = 0;
   for (const b of pending) {
     if (isSameDay(b.panditExecution!.completedAt as Date, now)) {
-      todayDue += b.panditExecution?.companyDueAmount || 0;
+      todayDue += remainingCompanyDueOf(b.panditExecution, onlinePlatformCollectedOf(b));
     } else {
-      overdue += b.panditExecution?.companyDueAmount || 0;
+      overdue += remainingCompanyDueOf(b.panditExecution, onlinePlatformCollectedOf(b));
     }
   }
 
@@ -414,24 +438,13 @@ export async function payDues(panditId: string, amount: number, method: string, 
     throw new ApiError(422, `Amount must match your total due of ₹${Math.round(dues.total_due)}.`);
   }
 
-  const pending = await BookingModel.find({ pandit: panditId, "panditExecution.depositStatus": "pending" });
-  const now = new Date();
-
-  const deposit = await PanditDepositModel.create({
-    pandit: panditId,
+  const deposit = await recordPanditSettlement({
+    panditId,
     amount,
     method: (method ?? "upi").toLowerCase(),
-    gatewayRef: gatewayRef ?? null,
-    bookings: pending.map((b) => b._id),
-    paidAt: now,
+    transactionRef: gatewayRef,
+    source: "pandit_app",
   });
-
-  for (const b of pending) {
-    b.panditExecution!.depositStatus = "deposited";
-    b.panditExecution!.depositId = deposit._id;
-    b.panditExecution!.depositedAt = now;
-    await b.save();
-  }
 
   await PanditNotificationModel.create({
     pandit: panditId,
@@ -447,7 +460,7 @@ export async function payDues(panditId: string, amount: number, method: string, 
       amount: deposit.amount,
       method: deposit.method,
       gateway_ref: deposit.gatewayRef,
-      booking_ids: pending.map((b) => b._id.toString()),
+      booking_ids: deposit.bookings.map((b) => b.toString()),
       paid_at: deposit.paidAt.toISOString(),
     },
     dues: refreshedDues,
@@ -463,6 +476,12 @@ export async function listDeposits(panditId: string) {
     method: d.method,
     gateway_ref: d.gatewayRef,
     booking_ids: (d.bookings ?? []).map((b) => b.toString()),
+    allocations: (d.allocations ?? []).map((allocation) => ({
+      booking_id: allocation.booking.toString(),
+      amount: allocation.amount,
+    })),
+    source: d.source,
+    remarks: d.remarks,
     paid_at: d.paidAt.toISOString(),
   }));
 }
@@ -547,7 +566,8 @@ export async function getDashboard(panditId: string) {
   const pct = (pandit.commissionPercent || 0) / 100;
   const now = new Date();
   const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1);
-  const reachedCompany = (b: BookingDoc) => b.panditExecution?.depositStatus !== "pending";
+  const reachedCompany = (b: BookingDoc) =>
+    remainingCompanyDueOf(b.panditExecution, onlinePlatformCollectedOf(b)) <= 0;
 
   let thisMonthValue = 0;
   let pendingValue = 0;
@@ -664,7 +684,7 @@ export async function getEarnings(panditId: string, range?: string, from?: strin
   const completed = await BookingModel.find(completedBookingsFilter(panditId)).populate("pooja", "name").populate("festival", "name");
   const byDay = new Map<string, number>();
   for (const b of completed) {
-    if (b.panditExecution?.depositStatus === "pending") continue;
+    if (remainingCompanyDueOf(b.panditExecution, onlinePlatformCollectedOf(b)) > 0) continue;
     const key = istDayKey(b.panditExecution!.completedAt as Date);
     if (key < first || key > last) continue;
     byDay.set(key, (byDay.get(key) ?? 0) + grandTotalOf(b) * pct);

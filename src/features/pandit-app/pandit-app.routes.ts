@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { requirePanditAuth } from "../../middlewares/pandit-auth.js";
-import { upload } from "../../lib/upload.js";
+import { paymentProofUpload, upload } from "../../lib/upload.js";
+import { ApiError } from "../../lib/api-error.js";
+import type { NextFunction, Request, Response } from "express";
 import {
   getBookingDetails,
   getBookings,
@@ -35,6 +37,17 @@ export const panditAppRouter = Router();
 
 panditAppRouter.use(requirePanditAuth);
 
+function handlePaymentProofUpload(req: Request, res: Response, next: NextFunction) {
+  paymentProofUpload.single("payment_proof")(req, res, (error: unknown) => {
+    if (!error) return next();
+    const uploadError = error as { code?: string; message?: string };
+    if (uploadError.code === "LIMIT_FILE_SIZE") {
+      return next(ApiError.badRequest("Payment proof must be 5 MB or smaller."));
+    }
+    return next(ApiError.badRequest(uploadError.message ?? "Invalid payment proof upload."));
+  });
+}
+
 panditAppRouter.get("/profile", getProfile);
 panditAppRouter.post("/availability", postAvailability);
 
@@ -48,7 +61,7 @@ panditAppRouter.post("/bookings/:id/start", postBookingStart);
 panditAppRouter.post("/bookings/:id/images", upload.array("images", 10), postBookingImages);
 panditAppRouter.post("/bookings/:id/extra-amount", postBookingExtraAmount);
 panditAppRouter.post("/bookings/:id/extra-assets", postBookingExtraAssets);
-panditAppRouter.post("/bookings/:id/payment", postBookingPayment);
+panditAppRouter.post("/bookings/:id/payment", handlePaymentProofUpload, postBookingPayment);
 panditAppRouter.post("/bookings/:id/complete", postBookingComplete);
 
 panditAppRouter.get("/dashboard", getDashboard);

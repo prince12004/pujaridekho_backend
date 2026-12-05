@@ -159,17 +159,9 @@ const timelineEventSchema = new Schema(
   { _id: false },
 );
 
-// ---- Pandit mobile app (pujaripandit_app) execution tracking ----
-// Additive, optional sub-state for the on-the-ground job lifecycle the
-// assigned pandit walks through from their phone: arriving (OTP-verified via
-// a code the customer reads out), starting, uploading completion photos,
-// recording what was actually collected, and — for cash — settling that
-// collection with the company as a "deposit". None of this replaces the
-// website/admin `status`/`pricing`/`payments` fields above; it lives
-// alongside them and is only ever written by the pandit-app endpoints.
 export const PANDIT_EXECUTION_PAYMENT_METHODS = ["cash", "online"] as const;
 export const PANDIT_EXECUTION_PAYMENT_STATUSES = ["pending", "submitted", "verified", "rejected"] as const;
-export const PANDIT_EXECUTION_DEPOSIT_STATUSES = ["not_applicable", "pending", "deposited"] as const;
+export const PANDIT_EXECUTION_DEPOSIT_STATUSES = ["not_applicable", "pending", "partially_deposited", "deposited"] as const;
 
 const panditExecutionExtraAssetSchema = new Schema(
   {
@@ -205,6 +197,7 @@ const panditExecutionSchema = new Schema(
     paymentMethod: { type: String, enum: PANDIT_EXECUTION_PAYMENT_METHODS, default: null },
     paymentStatus: { type: String, enum: PANDIT_EXECUTION_PAYMENT_STATUSES, default: "pending" },
     collectedAmount: { type: Number, default: 0 },
+    paymentProofUrl: { type: String, default: null },
 
     extraAmount: { type: Number, default: 0 },
     extraAmountReason: { type: String, default: null },
@@ -213,6 +206,7 @@ const panditExecutionSchema = new Schema(
     // Cash the pandit holds for this booking and owes the company; zero for
     // online payments, which land with the company directly.
     companyDueAmount: { type: Number, default: 0 },
+    settledAmount: { type: Number, default: 0, min: 0 },
     depositStatus: { type: String, enum: PANDIT_EXECUTION_DEPOSIT_STATUSES, default: "not_applicable" },
     depositId: { type: Schema.Types.ObjectId, ref: "PanditDeposit", default: null },
     depositedAt: { type: Date, default: null },
