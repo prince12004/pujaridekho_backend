@@ -139,7 +139,10 @@ export function toBookingJson(booking: BookingDoc) {
     puja_started_at: exec.startedAt ? exec.startedAt.toISOString() : null,
     puja_completed_at: exec.completedAt ? exec.completedAt.toISOString() : null,
     payment_method: exec.paymentMethod ? exec.paymentMethod.toUpperCase() : null,
-    payment_status: (exec.paymentStatus ?? "pending").toUpperCase(),
+    payment_status:
+      exec.completedAt && exec.paymentStatus === "verified"
+        ? "COMPLETED"
+        : (exec.paymentStatus ?? "pending").toUpperCase(),
     booking_status: deriveBookingStatus(booking),
     company_due_amount: exec.companyDueAmount || 0,
     deposit_status: (exec.depositStatus ?? "not_applicable").toUpperCase(),

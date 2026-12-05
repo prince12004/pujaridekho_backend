@@ -43,7 +43,7 @@ async function getOwnedBooking(panditId: string, bookingId: string) {
   return booking;
 }
 
-const CLOSED_STATUSES = ["cancelled", "refunded"];
+const CLOSED_STATUSES = ["cancelled", "refund_requested", "refunded"];
 
 /** A booking the pandit may still act on (reach / start / pay / complete). */
 async function getActionableBooking(panditId: string, bookingId: string) {
@@ -237,14 +237,55 @@ export async function uploadBookingImages(panditId: string, bookingId: string, f
 
 export async function submitExtraAmount(panditId: string, bookingId: string, amount: number, reason: string) {
   const booking = await getActionableBooking(panditId, bookingId);
-  if (booking.panditExecution?.paymentMethod) {
+  if (amount < 0) throw new ApiError(422, "Extra amount cannot be negative.");
+  const execution = booking.panditExecution;
+  const completedAt = execution?.completedAt;
+  const isCompleted = Boolean(completedAt) || ["pooja_completed", "closed", "completed", "company_payment_due"].includes(booking.status);
+  const method = execution?.paymentMethod;
+  const isSettled =
+    booking.status === "closed" ||
+    execution?.depositStatus === "deposited" ||
+    Boolean(execution?.depositId || execution?.depositedAt);
+
+  if (isSettled) {
+    throw new ApiError(422, "Extra amount can no longer be changed after settlement.");
+  }
+  if (isCompleted && method === "online" && (!completedAt || !isSameDay(completedAt, new Date()))) {
+    throw new ApiError(422, "Online payment extras can only be changed on the day the puja was completed.");
+  }
+  if (isCompleted && method !== "online" && method !== "cash") {
+    throw new ApiError(422, "Payment method must be recorded before changing the extra amount.");
+  }
+  if (!isCompleted && method) {
     throw new ApiError(422, "Payment is already recorded for this booking.");
   }
-  if (amount < 0) throw new ApiError(422, "Extra amount cannot be negative.");
-  booking.panditExecution!.extraAmount = amount;
-  booking.panditExecution!.extraAmountReason = reason;
-  await booking.save();
-  return toBookingJson(booking);
+
+  const filter: Record<string, unknown> = {
+    _id: booking._id,
+    pandit: panditId,
+    status: { $nin: [...CLOSED_STATUSES, "closed"] },
+    "panditExecution.depositStatus": { $ne: "deposited" },
+    "panditExecution.depositId": null,
+    "panditExecution.depositedAt": null,
+  };
+  if (isCompleted) {
+    filter["panditExecution.completedAt"] = completedAt ?? null;
+    filter["panditExecution.paymentMethod"] = method;
+  } else {
+    filter["panditExecution.completedAt"] = null;
+    filter["panditExecution.paymentMethod"] = null;
+  }
+
+  const result = await BookingModel.updateOne(filter, {
+    $set: {
+      "panditExecution.extraAmount": amount,
+      "panditExecution.extraAmountReason": reason,
+    },
+  });
+  if (result.matchedCount !== 1) {
+    throw new ApiError(422, "This booking can no longer be updated.");
+  }
+  return toBookingJson(await getOwnedBooking(panditId, bookingId));
 }
 
 export async function submitExtraAssets(
@@ -280,10 +321,9 @@ export async function submitPayment(panditId: string, bookingId: string, method:
     throw new ApiError(422, "Enter a valid collected amount.");
   }
 
-  const grandTotal = grandTotalOf(booking);
   booking.panditExecution!.paymentMethod = normalizedMethod;
-  booking.panditExecution!.collectedAmount = normalizedMethod === "online" ? grandTotal : collectedAmount;
-  booking.panditExecution!.companyDueAmount = normalizedMethod === "online" ? 0 : collectedAmount;
+  booking.panditExecution!.collectedAmount = collectedAmount;
+  booking.panditExecution!.companyDueAmount = normalizedMethod === "online" ? 0 : totalAmountOf(booking);
   booking.panditExecution!.paymentStatus = "submitted";
   await booking.save();
   return toBookingJson(booking);
