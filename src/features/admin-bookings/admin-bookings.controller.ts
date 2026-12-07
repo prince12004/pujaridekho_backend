@@ -26,6 +26,10 @@ import {
 } from "./admin-bookings.service.js";
 
 const listQuerySchema = z.object({
+  stage: z.enum(["confirmed", "awaiting_payment"]).optional(),
+  dateField: z.enum(["poojaDate", "createdAt"]).optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "from must be YYYY-MM-DD").optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "to must be YYYY-MM-DD").optional(),
   page: z.coerce.number().optional(),
   limit: z.coerce.number().optional(),
   search: z.string().optional(),

@@ -1,3 +1,4 @@
+import { recordAuditLog } from "../../lib/audit.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { asyncHandler } from "../../lib/async-handler.js";
@@ -5,6 +6,7 @@ import { sendSuccess } from "../../lib/api-response.js";
 import { ApiError } from "../../lib/api-error.js";
 import {
   assignPandit,
+  convertInquiry,
   assignPanditToEvent,
   bulkSync,
   createInquiry,
@@ -52,8 +54,21 @@ export const putInquiry = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const deleteInquiryById = asyncHandler(async (req: Request, res: Response) => {
-  await deleteInquiry(req.params.id);
+  const removed = await deleteInquiry(req.params.id);
+  if (req.crmAdmin) {
+    await recordAuditLog(req, req.crmAdmin, {
+      action: "delete",
+      entityType: "enquiry",
+      entityId: req.params.id,
+      description: `Deleted enquiry of ${removed.clientName}`,
+      before: removed,
+    });
+  }
   sendSuccess(res, { deleted: true });
+});
+
+export const postConvertInquiry = asyncHandler(async (req: Request, res: Response) => {
+  sendSuccess(res, await convertInquiry(req, req.params.id));
 });
 
 const assignPanditSchema = z.object({

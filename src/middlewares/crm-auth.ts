@@ -25,6 +25,8 @@ declare global {
   namespace Express {
     interface Request {
       crmUser?: CrmAuthContext;
+      /** Set when the caller is an admin-panel user, for the audit log. */
+      crmAdmin?: { id: string; name: string; email: string; roleName: string; permissions: string[] };
     }
   }
 }
@@ -75,6 +77,7 @@ export async function requireCrmAuth(req: Request, _res: Response, next: NextFun
     if (!hasManage && !hasView) {
       return next(ApiError.forbidden("Missing required permission: crm:view"));
     }
+    req.crmAdmin = { id: String(user._id), name: user.name, email: user.email, roleName: role.name, permissions: role.permissions };
     req.crmUser = { role: hasManage ? "admin" : "superadmin", name: user.name };
     return next();
   } catch {

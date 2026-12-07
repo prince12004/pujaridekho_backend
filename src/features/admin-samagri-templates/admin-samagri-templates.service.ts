@@ -1,3 +1,4 @@
+import { searchPattern } from "../../lib/search-regex.js";
 import { ApiError } from "../../lib/api-error.js";
 import { SamagriTemplateModel } from "../../models/samagri-template.model.js";
 
@@ -21,7 +22,7 @@ export async function listSamagriTemplates(query: ListSamagriTemplatesQuery) {
   const limit = query.limit && query.limit > 0 ? query.limit : 50;
 
   const filter: Record<string, unknown> = {};
-  if (query.search) filter.samagriTemplateName = { $regex: query.search, $options: "i" };
+  if (query.search) filter.samagriTemplateName = { $regex: searchPattern(query.search), $options: "i" };
 
   const [items, total] = await Promise.all([
     SamagriTemplateModel.find(filter)

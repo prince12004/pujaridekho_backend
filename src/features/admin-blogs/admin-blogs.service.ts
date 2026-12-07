@@ -1,3 +1,4 @@
+import { searchPattern } from "../../lib/search-regex.js";
 import { ApiError } from "../../lib/api-error.js";
 import { BlogModel } from "../../models/blog.model.js";
 
@@ -14,7 +15,7 @@ export async function listBlogs(query: ListBlogsQuery) {
 
   const filter: Record<string, unknown> = {};
   if (query.status) filter.status = query.status;
-  if (query.search) filter.title = { $regex: query.search, $options: "i" };
+  if (query.search) filter.title = { $regex: searchPattern(query.search), $options: "i" };
 
   const [items, total] = await Promise.all([
     BlogModel.find(filter)

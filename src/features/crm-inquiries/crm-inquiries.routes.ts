@@ -12,6 +12,7 @@ import {
   postAssignPandit,
   postAssignPanditToEvent,
   postBulkSync,
+  postConvertInquiry,
   postInquiry,
   putInquiry,
 } from "./crm-inquiries.controller.js";
@@ -37,5 +38,6 @@ crmInquiriesRouter.post("/", postInquiry);
 crmInquiriesRouter.get("/:id", getInquiryById);
 crmInquiriesRouter.put("/:id", putInquiry);
 crmInquiriesRouter.delete("/:id", requireCrmAdmin, deleteInquiryById);
+crmInquiriesRouter.post("/:id/convert", requireCrmAdmin, postConvertInquiry);
 crmInquiriesRouter.post("/:id/assign-pandit", postAssignPandit);
 crmInquiriesRouter.post("/:id/events/:eventId/assign-pandit", postAssignPanditToEvent);

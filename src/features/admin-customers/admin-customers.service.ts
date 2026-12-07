@@ -1,3 +1,4 @@
+import { searchPattern } from "../../lib/search-regex.js";
 import { ApiError } from "../../lib/api-error.js";
 import { CustomerModel } from "../../models/customer.model.js";
 
@@ -16,9 +17,9 @@ export async function listCustomers(query: ListCustomersQuery) {
   if (query.status) filter.status = query.status;
   if (query.search) {
     filter.$or = [
-      { name: { $regex: query.search, $options: "i" } },
-      { mobile: { $regex: query.search, $options: "i" } },
-      { email: { $regex: query.search, $options: "i" } },
+      { name: { $regex: searchPattern(query.search), $options: "i" } },
+      { mobile: { $regex: searchPattern(query.search), $options: "i" } },
+      { email: { $regex: searchPattern(query.search), $options: "i" } },
     ];
   }
 

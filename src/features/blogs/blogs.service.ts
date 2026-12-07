@@ -1,3 +1,4 @@
+import { searchPattern } from "../../lib/search-regex.js";
 import { ApiError } from "../../lib/api-error.js";
 import { BlogModel } from "../../models/blog.model.js";
 import { BlogCategoryModel } from "../../models/blog-category.model.js";
@@ -14,7 +15,7 @@ export async function listPublicBlogs(query: PublicListBlogsQuery) {
   const limit = query.limit && query.limit > 0 ? query.limit : 20;
 
   const filter: Record<string, unknown> = { status: "published" };
-  if (query.search) filter.title = { $regex: query.search, $options: "i" };
+  if (query.search) filter.title = { $regex: searchPattern(query.search), $options: "i" };
 
   const items = await BlogModel.find(filter).populate("category", "name slug").sort({ publishedAt: -1, createdAt: -1 });
 

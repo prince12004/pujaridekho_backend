@@ -1,3 +1,4 @@
+import { searchPattern } from "../../lib/search-regex.js";
 import { ApiError } from "../../lib/api-error.js";
 import { BookingModel } from "../../models/booking.model.js";
 import { PanditModel } from "../../models/pandit.model.js";
@@ -66,7 +67,7 @@ export async function listPublicPandits(query: PublicListPanditsQuery) {
     const limit = query.limit && query.limit > 0 ? query.limit : 20;
 
     const filter: Record<string, unknown> = { ...PUBLIC_FILTER };
-    if (query.search) filter.fullName = { $regex: query.search, $options: "i" };
+    if (query.search) filter.fullName = { $regex: searchPattern(query.search), $options: "i" };
     if (query.city) filter.cities = query.city;
 
     // Admin-chosen order first (1, 2, 3 …; pandits without a number come after), then featured, then newest.

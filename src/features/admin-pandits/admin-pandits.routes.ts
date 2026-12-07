@@ -1,3 +1,5 @@
+import { PanditApplicationModel } from "../../models/pandit-application.model.js";
+import { adminDeleteHandler } from "../../lib/admin-delete.js";
 import { Router } from "express";
 import { requireAdminAuth, requirePermission } from "../../middlewares/admin-auth.js";
 import { PERMISSIONS } from "../../lib/permissions.js";
@@ -25,6 +27,11 @@ adminPanditsRouter.use(requireAdminAuth);
 
 adminPanditsRouter.get("/applications", requirePermission(PERMISSIONS.PANDIT_APPLICATIONS_MANAGE), getApplications);
 adminPanditsRouter.get("/applications/:id", requirePermission(PERMISSIONS.PANDIT_APPLICATIONS_MANAGE), getApplication);
+adminPanditsRouter.delete(
+  "/applications/:id",
+  requirePermission(PERMISSIONS.PANDIT_APPLICATIONS_MANAGE),
+  adminDeleteHandler({ model: PanditApplicationModel, entityType: "pandit application", label: (d) => `of ${d.fullName}` }),
+);
 adminPanditsRouter.patch("/applications/:id", requirePermission(PERMISSIONS.PANDIT_APPLICATIONS_MANAGE), patchApplication);
 adminPanditsRouter.post(
   "/applications/:id/convert",

@@ -1,3 +1,4 @@
+import { searchPattern } from "../../lib/search-regex.js";
 import { ApiError } from "../../lib/api-error.js";
 import { ProductModel } from "../../models/product.model.js";
 
@@ -16,7 +17,7 @@ export async function listProducts(query: ListProductsQuery) {
   const filter: Record<string, unknown> = {};
   if (query.status) filter.status = query.status;
   if (query.category) filter.category = query.category;
-  if (query.search) filter.name = { $regex: query.search, $options: "i" };
+  if (query.search) filter.name = { $regex: searchPattern(query.search), $options: "i" };
 
   const [items, total] = await Promise.all([
     ProductModel.find(filter)

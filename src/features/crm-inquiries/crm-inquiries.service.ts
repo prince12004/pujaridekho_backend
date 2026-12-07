@@ -1,6 +1,7 @@
+import { notifyBookingEvent } from "../../lib/booking-events.js";
 import type { Request } from "express";
 import crypto from "node:crypto";
-import type { HydratedDocument } from "mongoose";
+import { isValidObjectId, type HydratedDocument } from "mongoose";
 import { ApiError } from "../../lib/api-error.js";
 import { CrmInquiryModel, type CrmInquiryDocument } from "../../models/crm-inquiry.model.js";
 import { BookingModel } from "../../models/booking.model.js";
@@ -94,8 +95,26 @@ export function buildInquiryFilter(req: Request): Record<string, unknown> {
   const search = String(req.query.search ?? "").trim();
   if (search) {
     const re = new RegExp(escapeRegex(search), "i");
-    filter.$or = [{ clientName: re }, { phone: re }];
+    filter.$or = [{ clientName: re }, { phone: re }, { pujaName: re }];
   }
+  if (req.query.source) filter.source = String(req.query.source);
+
+  // Dates are stored as "YYYY-MM-DD..." text, so day filters compare by prefix.
+  const day = (value: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? String(value) : null);
+  const createdFrom = day(req.query.from);
+  const createdTo = day(req.query.to);
+  if (createdFrom || createdTo) {
+    filter.createdAt = { ...(createdFrom ? { $gte: createdFrom } : {}), ...(createdTo ? { $lte: `${createdTo}\uffff` } : {}) };
+  }
+  const today = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const followUp: Record<string, unknown> = {
+    today: { $gte: today, $lte: `${today}\uffff` },
+    overdue: { $gt: "", $lt: today },
+    upcoming: { $gt: `${today}\uffff` },
+    none: { $in: [null, ""] },
+  };
+  const wanted = followUp[String(req.query.followUp)];
+  if (wanted) filter.nextCallDate = wanted;
   return filter;
 }
 
@@ -170,6 +189,8 @@ export async function createInquiry(req: Request, body: Record<string, unknown>)
   const payload = { ...body };
   if (!isCrmAdmin(req)) payload.assignedTo = req.crmUser?.salesPersonId;
   payload.version = 0;
+  payload.id ||= crypto.randomUUID();
+  payload.createdAt ||= new Date().toISOString();
   payload.updatedAt = payload.createdAt || new Date().toISOString();
   if (!payload.websiteBookingId) delete payload.websiteBookingId;
   deriveTotalAmount(null, payload);
@@ -258,48 +279,86 @@ export class InquiryConflictError extends ApiError {
   }
 }
 
+// One booking per enquiry, however many times (or from wherever) it is
+// confirmed: the booking carries "enquiry-<id>" under a unique index.
 async function transferConfirmedInquiryToBooking(doc: InquiryDoc) {
-  if (!doc.pujaDate) return; // nothing to schedule yet — assignPandit already requires this before it'll proceed
-  const poojaDate = new Date(doc.pujaDate);
-  if (Number.isNaN(poojaDate.getTime())) return;
+  const requestId = `enquiry-${doc.id}`;
+  const link = (bookingId: string) => CrmInquiryModel.updateOne({ id: doc.id }, { $set: { websiteBookingId: bookingId } });
 
-  const stillUnlinked = await CrmInquiryModel.exists({ id: doc.id, websiteBookingId: { $exists: false } });
-  if (!stillUnlinked) return;
+  const current = await CrmInquiryModel.findOne({ id: doc.id }, "websiteBookingId");
+  if (!current) return null;
+  if (current.websiteBookingId) return BookingModel.findOne({ bookingId: current.websiteBookingId });
+  const already = await BookingModel.findOne({ offlineRequestId: requestId });
+  if (already) {
+    await link(already.bookingId);
+    return already;
+  }
 
-  const customer = await findOrCreateCustomerByMobile({ name: doc.clientName, mobile: doc.phone });
+  if (!doc.pujaDate) return null; // nothing to schedule yet
+  const poojaDate = new Date(String(doc.pujaDate).slice(0, 10));
+  if (Number.isNaN(poojaDate.getTime())) return null;
+
+  const customer = await findOrCreateCustomerByMobile({ name: doc.clientName, mobile: doc.phone }).catch((err: { code?: number }) => {
+    if (err?.code === 11000) return findOrCreateCustomerByMobile({ name: doc.clientName, mobile: doc.phone });
+    throw err;
+  });
   const reachedOtp = await generateReachedOtp();
   const finalAmount = doc.totalAmount ?? 0;
   const advanceAmount = doc.tokenAmount ?? 0;
 
-  const matchedPooja = doc.pujaName ? await PoojaModel.findOne({ name: new RegExp(`^${doc.pujaName}$`, "i") }) : null;
+  const matchedPooja = doc.pujaName ? await PoojaModel.findOne({ name: new RegExp(`^${escapeRegex(doc.pujaName.trim())}$`, "i") }) : null;
+  const pandit = doc.panditId && isValidObjectId(doc.panditId) ? await PanditModel.exists({ _id: doc.panditId }) : null;
+  const status = pandit ? "pandit_assigned" : "booking_confirmed";
 
-  const created = await createBookingWithUniqueId({
-    customer: customer._id,
-    customerSnapshot: { name: customer.name, mobile: customer.mobile, email: customer.email },
-    serviceType: "pooja",
-    pooja: matchedPooja?._id,
-    package: { name: doc.pujaName, samagriIncluded: doc.samagriIncluded },
-    address: doc.address ?? undefined,
-    poojaDate,
-    poojaTime: doc.pujaTime ?? undefined,
-    status: "booking_confirmed",
-    pricing: {
-      packagePrice: doc.packagePrice ?? undefined,
-      samagriCharges: doc.samagriIncluded ? (doc.samagriPrice ?? 0) : 0,
-      finalAmount,
-      advanceAmount,
-      remainingAmount: Math.max(finalAmount - advanceAmount, 0),
-      transactionId: doc.transactionId ?? undefined,
-      tokenStatus: doc.tokenStatus,
-      totalAmountStatus: doc.totalAmountStatus,
-    },
-    bookingChannel: "offline",
-    bookingSource: "admin",
-    timeline: [{ status: "booking_confirmed", note: `Transferred from CRM inquiry ${doc.id}` }],
-    panditExecution: { reachedOtpHash: reachedOtp.hash, reachedOtpPlain: reachedOtp.plain },
-  });
+  let created;
+  try {
+    created = await createBookingWithUniqueId({
+      offlineRequestId: requestId,
+      customer: customer._id,
+      customerSnapshot: { name: doc.clientName, mobile: customer.mobile, email: customer.email },
+      serviceType: "pooja",
+      pooja: matchedPooja?._id,
+      package: { name: doc.pujaName, samagriIncluded: doc.samagriIncluded },
+      address: doc.address ?? undefined,
+      poojaDate,
+      poojaTime: doc.pujaTime ?? undefined,
+      pandit: pandit?._id ?? null,
+      status,
+      pricing: {
+        packagePrice: doc.packagePrice ?? undefined,
+        samagriCharges: doc.samagriIncluded ? (doc.samagriPrice ?? 0) : 0,
+        finalAmount,
+        advanceAmount,
+        remainingAmount: Math.max(finalAmount - advanceAmount, 0),
+        transactionId: doc.transactionId ?? undefined,
+        tokenStatus: doc.tokenStatus,
+        totalAmountStatus: doc.totalAmountStatus,
+      },
+      specialInstructions: doc.notes ?? undefined,
+      bookingChannel: "offline",
+      bookingSource: "admin",
+      timeline: [{ status, note: `Converted from enquiry ${doc.id}` }],
+      panditExecution: { reachedOtpHash: reachedOtp.hash, reachedOtpPlain: reachedOtp.plain },
+    });
+  } catch (err) {
+    const raced = await BookingModel.findOne({ offlineRequestId: requestId });
+    if (!raced) throw err;
+    created = raced;
+  }
 
-  await CrmInquiryModel.updateOne({ id: doc.id }, { $set: { websiteBookingId: created.bookingId } });
+  await link(created.bookingId);
+  if (pandit) await notifyBookingEvent(created, "pandit_assigned");
+  return created;
+}
+
+export async function convertInquiry(req: Request, id: string) {
+  const doc = (await CrmInquiryModel.findOne({ id, ...crmOwnFilter(req) })) as InquiryDoc | null;
+  if (!doc) throw ApiError.notFound("Enquiry not found");
+  if (!doc.websiteBookingId && !doc.pujaDate) throw ApiError.badRequest("Add the puja date before converting this enquiry");
+  const booking = await transferConfirmedInquiryToBooking(doc);
+  if (!booking) throw ApiError.conflict("The booking linked to this enquiry no longer exists");
+  await CrmInquiryModel.updateOne({ id }, { $set: { status: "confirmed", updatedAt: new Date().toISOString() }, $inc: { version: 1 } });
+  return { bookingId: booking.bookingId, _id: String(booking._id) };
 }
 
 async function importAndSyncBooking(websiteBookingId: string, fields: Record<string, unknown>) {
@@ -394,14 +453,15 @@ export async function deleteInquiry(id: string) {
   const doc = await CrmInquiryModel.findOne({ id });
   if (!doc) throw ApiError.notFound("Not found");
 
-  const refs = [doc.id, ...(doc.pujaEvents ?? []).map((event) => `${doc.id}:${event.id}`)];
-  await PanditSlotReservationModel.deleteMany({ bookingRef: { $in: refs } });
-
-  if (doc.websiteBookingId) {
-    await BookingModel.deleteOne({ bookingId: doc.websiteBookingId });
+  // A booking is never removed through its enquiry.
+  if (doc.websiteBookingId && (await BookingModel.exists({ bookingId: doc.websiteBookingId }))) {
+    throw ApiError.conflict(`This enquiry is booking ${doc.websiteBookingId}. Delete or cancel that booking first.`);
   }
 
+  const refs = [doc.id, ...(doc.pujaEvents ?? []).map((event) => `${doc.id}:${event.id}`)];
+  await PanditSlotReservationModel.deleteMany({ bookingRef: { $in: refs } });
   await CrmInquiryModel.deleteOne({ id });
+  return doc.toObject();
 }
 
 // Token is additive, never subtracted from puja+samagri — a customer paying

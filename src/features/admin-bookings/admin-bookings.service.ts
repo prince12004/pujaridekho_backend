@@ -1,3 +1,6 @@
+import { CrmInquiryModel } from "../../models/crm-inquiry.model.js";
+import { searchPattern } from "../../lib/search-regex.js";
+import { istDateRange } from "../../lib/ist-range.js";
 import { isValidObjectId } from "mongoose";
 import { hasStatusNotification, notifyBookingEvent, onBookingStatusChange } from "../../lib/booking-events.js";
 import { ApiError } from "../../lib/api-error.js";
@@ -49,6 +52,10 @@ function refIdOf(value: unknown): string | null {
 }
 
 export interface ListBookingsQuery {
+  stage?: "confirmed" | "awaiting_payment";
+  dateField?: "poojaDate" | "createdAt";
+  from?: string;
+  to?: string;
   page?: number;
   limit?: number;
   search?: string;
@@ -111,6 +118,12 @@ export async function listBookings(query: ListBookingsQuery) {
       break;
   }
   if (query.city?.trim()) filter.city = { $regex: `^\\s*${escapeRegex(query.city.trim())}\\s*$`, $options: "i" };
+  // "confirmed" keeps unpaid online checkouts out of the bookings list; they are
+  // listed separately until money arrives. Nothing is changed or removed.
+  if (query.stage === "confirmed") filter.$nor = [{ status: "pending_payment", paymentStatus: "unpaid" }];
+  if (query.stage === "awaiting_payment") filter.$and = [{ status: "pending_payment", paymentStatus: "unpaid" }];
+  const range = istDateRange(query.from, query.to);
+  if (range) filter[query.dateField === "createdAt" ? "createdAt" : "poojaDate"] = range;
   const search = query.search?.trim();
   if (search) {
     const text = escapeRegex(search);
@@ -154,9 +167,9 @@ export async function listConfirmedBookings(query: ConfirmedBookingsQuery) {
   if (Object.keys(dateRange).length > 0) filter.poojaDate = dateRange;
   if (query.search) {
     filter.$or = [
-      { bookingId: { $regex: query.search, $options: "i" } },
-      { "customerSnapshot.name": { $regex: query.search, $options: "i" } },
-      { "customerSnapshot.mobile": { $regex: query.search, $options: "i" } },
+      { bookingId: { $regex: searchPattern(query.search), $options: "i" } },
+      { "customerSnapshot.name": { $regex: searchPattern(query.search), $options: "i" } },
+      { "customerSnapshot.mobile": { $regex: searchPattern(query.search), $options: "i" } },
     ];
   }
 
@@ -562,6 +575,16 @@ export async function resolveRescheduleRequest(id: string, decision: "approve" |
  * with a payment or a performed puja must be cancelled instead so the records stay.
  * Returns what was deleted (without the pandit's one-time codes) for the audit log.
  */
+// An enquiry converted into the deleted booking goes back to open so it can be
+// followed up or converted again; mirrored website records are closed.
+async function releaseEnquiries(bookingId: string, requestId?: string | null) {
+  const fromEnquiry = requestId?.startsWith("enquiry-");
+  await CrmInquiryModel.updateMany(
+    { websiteBookingId: bookingId },
+    { $set: { status: fromEnquiry ? "inquiry" : "notConverted", updatedAt: new Date().toISOString() }, $unset: { websiteBookingId: 1 }, $inc: { version: 1 } },
+  );
+}
+
 export async function deleteBooking(id: string) {
   const booking = await BookingModel.findById(id);
   if (!booking) throw ApiError.notFound("Booking not found");
@@ -587,6 +610,7 @@ export async function deleteBooking(id: string) {
     PanditSlotReservationModel.deleteMany({ booking: booking._id }),
     // Pandit-app notifications keep their text but no longer link to the deleted booking.
     PanditNotificationModel.updateMany({ booking: booking._id }, { $set: { booking: null } }),
+    releaseEnquiries(booking.bookingId, booking.offlineRequestId),
   ]);
   return snapshot;
 }

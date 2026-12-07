@@ -1,3 +1,4 @@
+import { searchPattern } from "../../lib/search-regex.js";
 import { publicAudios } from "../../models/audio-clip.schema.js";
 import { ApiError } from "../../lib/api-error.js";
 import { FestivalModel } from "../../models/festival.model.js";
@@ -14,7 +15,7 @@ export async function listPublicFestivals(query: PublicListFestivalsQuery) {
   const limit = query.limit && query.limit > 0 ? query.limit : 20;
 
   const filter: Record<string, unknown> = { status: "published" };
-  if (query.search) filter.name = { $regex: query.search, $options: "i" };
+  if (query.search) filter.name = { $regex: searchPattern(query.search), $options: "i" };
   if (query.featured) filter.featured = true;
 
   const [items, total] = await Promise.all([

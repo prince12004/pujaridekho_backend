@@ -1,3 +1,4 @@
+import { searchPattern } from "../../lib/search-regex.js";
 import bcrypt from "bcryptjs";
 import { ApiError } from "../../lib/api-error.js";
 import { PanditModel } from "../../models/pandit.model.js";
@@ -20,7 +21,7 @@ export async function listPandits(query: ListPanditsQuery) {
   const filter: Record<string, unknown> = {};
   if (query.city) filter.cities = query.city;
   if (query.verificationStatus) filter.verificationStatus = query.verificationStatus;
-  if (query.search) filter.fullName = { $regex: query.search, $options: "i" };
+  if (query.search) filter.fullName = { $regex: searchPattern(query.search), $options: "i" };
 
   const [items, total] = await Promise.all([
     PanditModel.find(filter)

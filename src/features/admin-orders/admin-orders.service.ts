@@ -1,3 +1,4 @@
+import { searchPattern } from "../../lib/search-regex.js";
 import { ApiError } from "../../lib/api-error.js";
 import { notifyOrderEvent, onOrderStatusChange } from "../../lib/booking-events.js";
 import { OrderModel } from "../../models/order.model.js";
@@ -20,9 +21,9 @@ export async function listOrders(query: ListOrdersQuery) {
   if (query.cancelRequest === "requested") filter["cancelRequest.status"] = "requested";
   if (query.search) {
     filter.$or = [
-      { orderId: { $regex: query.search, $options: "i" } },
-      { "customerSnapshot.name": { $regex: query.search, $options: "i" } },
-      { "customerSnapshot.mobile": { $regex: query.search, $options: "i" } },
+      { orderId: { $regex: searchPattern(query.search), $options: "i" } },
+      { "customerSnapshot.name": { $regex: searchPattern(query.search), $options: "i" } },
+      { "customerSnapshot.mobile": { $regex: searchPattern(query.search), $options: "i" } },
     ];
   }
 
