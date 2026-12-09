@@ -1,5 +1,5 @@
 import type { Request } from "express";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { env } from "../config/env.js";
 import type { CouponPlatform } from "../models/coupon.model.js";
 
@@ -18,4 +18,16 @@ export function resolveClientPlatform(req: Request): CouponPlatform {
   if (claimed === "android") return "android_app";
   if (claimed === "ios") return "ios_app";
   return "website";
+}
+
+/**
+ * The app's device id, hashed. Only an app that presented the secret app key is
+ * believed: a browser-supplied id would be trivial to change. Returns null for the
+ * website or when the app sent no usable id.
+ */
+export function resolveClientDevice(req: Request): string | null {
+  if (resolveClientPlatform(req) === "website") return null;
+  const id = String(req.headers["x-device-id"] ?? "").trim();
+  if (id.length < 8 || id.length > 128 || !/^[\w.:-]+$/.test(id)) return null;
+  return createHash("sha256").update(`pd-device:${id}`).digest("hex");
 }

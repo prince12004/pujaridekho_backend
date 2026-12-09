@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { ApiError } from "../../lib/api-error.js";
 import { BookingModel } from "../../models/booking.model.js";
 import { CouponModel, type CouponComponent, type CouponPlatform } from "../../models/coupon.model.js";
-import { CouponRedemptionModel, CouponUserUsageModel } from "../../models/coupon-redemption.model.js";
+import { CouponDeviceUsageModel, CouponRedemptionModel, CouponUserUsageModel } from "../../models/coupon-redemption.model.js";
 
 // A booking that is waiting for payment holds its coupon this long.
 export const RESERVATION_MINUTES = 30;
@@ -27,6 +27,10 @@ export interface CouponEvaluation {
   finalTotal: number;
   description?: string;
 }
+
+/** App-only coupon with a per-customer limit: it is limited per device as well. */
+export const isAppOnlyLimited = (c: { perUserLimit?: number | null; platforms: string[] }) =>
+  Boolean(c.perUserLimit) && c.platforms.length > 0 && !c.platforms.includes("website");
 
 const total = (p: BookingParts) => p.pandit + p.samagri + p.fee;
 
@@ -56,6 +60,8 @@ export async function evaluateCoupon(input: {
   platform: CouponPlatform;
   parts: BookingParts;
   customerId?: string;
+  /** Hashed device id, present only for a verified app request. */
+  deviceHash?: string | null;
   categoryId?: string | null;
   excludeBookingId?: string;
 }): Promise<CouponEvaluation> {
@@ -96,6 +102,14 @@ export async function evaluateCoupon(input: {
     }
   }
 
+  // A coupon meant only for the app is also limited per phone, so one device can't
+  // be used to claim it again under another mobile number.
+  if (isAppOnlyLimited(coupon)) {
+    if (!input.deviceHash) throw ApiError.badRequest("Please update the PujariDekho app to use this coupon");
+    const device = await CouponDeviceUsageModel.findOne({ coupon: coupon._id, deviceHash: input.deviceHash });
+    if ((device?.count ?? 0) >= (coupon.perUserLimit ?? 1)) throw ApiError.badRequest("This coupon has already been used on this device");
+  }
+
   const base = coupon.component === "pandit" ? input.parts.pandit : coupon.component === "samagri" ? input.parts.samagri : originalTotal;
   if (base <= 0) {
     throw ApiError.badRequest(coupon.component === "samagri" ? "There are no samagri charges on this booking for the coupon to cover" : "This coupon doesn't apply to this booking");
@@ -120,7 +134,7 @@ export async function evaluateCoupon(input: {
  * Holds the coupon for a booking waiting for payment. The checks are atomic, so
  * two requests arriving together can't both take the last use.
  */
-export async function reserveCoupon(input: { evaluation: CouponEvaluation; bookingId: Types.ObjectId; customerId: string; platform: CouponPlatform }) {
+export async function reserveCoupon(input: { evaluation: CouponEvaluation; bookingId: Types.ObjectId; customerId: string; platform: CouponPlatform; deviceHash?: string | null }) {
   const { evaluation: e } = input;
   const coupon = (await CouponModel.findById(e.couponId))!;
 
@@ -144,6 +158,21 @@ export async function reserveCoupon(input: { evaluation: CouponEvaluation; booki
     }
   }
 
+  const deviceLimited = Boolean(input.deviceHash && isAppOnlyLimited(coupon));
+  const undoUser = async () => {
+    if (coupon.perUserLimit) await CouponUserUsageModel.updateOne({ coupon: coupon._id, customer: input.customerId, count: { $gt: 0 } }, { $inc: { count: -1 } });
+  };
+  if (deviceLimited) {
+    try {
+      await CouponDeviceUsageModel.updateOne({ coupon: coupon._id, deviceHash: input.deviceHash!, count: { $lt: coupon.perUserLimit! } }, { $inc: { count: 1 } }, { upsert: true });
+    } catch (err) {
+      await undo();
+      await undoUser();
+      if ((err as { code?: number }).code === 11000) throw ApiError.badRequest("This coupon has already been used on this device");
+      throw err;
+    }
+  }
+
   try {
     await CouponRedemptionModel.create({
       coupon: coupon._id,
@@ -151,6 +180,7 @@ export async function reserveCoupon(input: { evaluation: CouponEvaluation; booki
       customer: input.customerId,
       booking: input.bookingId,
       platform: input.platform,
+      deviceHash: deviceLimited ? input.deviceHash : undefined,
       component: e.component,
       discountAmount: e.discount,
       bookingAmount: e.originalTotal,
@@ -158,7 +188,8 @@ export async function reserveCoupon(input: { evaluation: CouponEvaluation; booki
     });
   } catch (err) {
     await undo();
-    if (coupon.perUserLimit) await CouponUserUsageModel.updateOne({ coupon: coupon._id, customer: input.customerId, count: { $gt: 0 } }, { $inc: { count: -1 } });
+    await undoUser();
+    if (deviceLimited) await CouponDeviceUsageModel.updateOne({ coupon: coupon._id, deviceHash: input.deviceHash!, count: { $gt: 0 } }, { $inc: { count: -1 } });
     throw err;
   }
 }
@@ -172,7 +203,10 @@ export async function redeemCouponForBooking(bookingId: Types.ObjectId | string)
   if (!claimed.modifiedCount) return;
   // A payment that arrives after the hold was released still honours the price the customer paid.
   await CouponModel.updateOne({ _id: row.coupon }, { $inc: { usedCount: 1, ...(wasReserved ? { reservedCount: -1 } : {}) } });
-  if (!wasReserved) await CouponUserUsageModel.updateOne({ coupon: row.coupon, customer: row.customer }, { $inc: { count: 1 } }, { upsert: true });
+  if (!wasReserved) {
+    await CouponUserUsageModel.updateOne({ coupon: row.coupon, customer: row.customer }, { $inc: { count: 1 } }, { upsert: true });
+    if (row.deviceHash) await CouponDeviceUsageModel.updateOne({ coupon: row.coupon, deviceHash: row.deviceHash }, { $inc: { count: 1 } }, { upsert: true });
+  }
 }
 
 async function releaseRedemption(id: Types.ObjectId, reason: string) {
@@ -180,6 +214,7 @@ async function releaseRedemption(id: Types.ObjectId, reason: string) {
   if (!row) return;
   await CouponModel.updateOne({ _id: row.coupon, reservedCount: { $gt: 0 } }, { $inc: { reservedCount: -1 } });
   await CouponUserUsageModel.updateOne({ coupon: row.coupon, customer: row.customer, count: { $gt: 0 } }, { $inc: { count: -1 } });
+  if (row.deviceHash) await CouponDeviceUsageModel.updateOne({ coupon: row.coupon, deviceHash: row.deviceHash, count: { $gt: 0 } }, { $inc: { count: -1 } });
 }
 
 /** Payment failed, or the booking was cancelled / deleted before it was paid. */

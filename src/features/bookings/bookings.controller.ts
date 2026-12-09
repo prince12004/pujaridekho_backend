@@ -3,7 +3,7 @@ import { z } from "zod";
 import { asyncHandler } from "../../lib/async-handler.js";
 import { sendSuccess } from "../../lib/api-response.js";
 import { createPublicBooking } from "./bookings.service.js";
-import { resolveClientPlatform } from "../../lib/client-platform.js";
+import { resolveClientDevice, resolveClientPlatform } from "../../lib/client-platform.js";
 import { mobileSchema } from "../../lib/validators.js";
 
 const bookingSchema = z.object({
@@ -27,6 +27,6 @@ const bookingSchema = z.object({
 
 export const postBooking = asyncHandler(async (req: Request, res: Response) => {
   const input = bookingSchema.parse(req.body);
-  const booking = await createPublicBooking(input, req.customer!.id, { platform: resolveClientPlatform(req) });
+  const booking = await createPublicBooking(input, req.customer!.id, { platform: resolveClientPlatform(req), deviceHash: resolveClientDevice(req) });
   sendSuccess(res, booking, "Booking created", 201);
 });

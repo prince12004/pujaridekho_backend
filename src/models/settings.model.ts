@@ -46,6 +46,8 @@ const appPromoSchema = new Schema(
     endDate: { type: Date },
     // e.g. "pujaridekho://" — turns on "Open in app". Needs the app to register the scheme.
     deepLinkScheme: { type: String, default: "" },
+    // Change this to show the pop-up again to people who already closed it.
+    campaignId: { type: String, default: "1" },
   },
   { _id: false },
 );

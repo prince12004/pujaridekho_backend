@@ -122,7 +122,7 @@ export async function priceBooking(input: PricingInput) {
 export async function createPublicBooking(
   input: CreatePublicBookingInput,
   customerId: string,
-  context: { platform: CouponPlatform } = { platform: "website" },
+  context: { platform: CouponPlatform; deviceHash?: string | null } = { platform: "website" },
 ) {
   const { service, serviceType, selectedSamagri, selectedPackage, packagePrice, samagriCharges, platformFee, categoryId } = await priceBooking(input);
 
@@ -133,6 +133,7 @@ export async function createPublicBooking(
         platform: context.platform,
         parts: { pandit: packagePrice, samagri: samagriCharges, fee: platformFee },
         customerId,
+        deviceHash: context.deviceHash,
         categoryId,
       })
     : null;
@@ -204,7 +205,7 @@ export async function createPublicBooking(
 
   if (evaluation) {
     try {
-      await reserveCoupon({ evaluation, bookingId: booking._id, customerId, platform: context.platform });
+      await reserveCoupon({ evaluation, bookingId: booking._id, customerId, platform: context.platform, deviceHash: context.deviceHash });
     } catch (err) {
       // Someone else took the last use a moment ago: undo this booking rather than charge the full price.
       await BookingModel.deleteOne({ _id: booking._id });

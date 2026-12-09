@@ -10,6 +10,8 @@ const couponRedemptionSchema = new Schema(
     customer: { type: Schema.Types.ObjectId, ref: "Customer", required: true },
     booking: { type: Schema.Types.ObjectId, ref: "Booking", required: true, unique: true },
     platform: { type: String, enum: COUPON_PLATFORMS, required: true },
+    /** sha256 of the app's device id (app bookings only). */
+    deviceHash: { type: String },
     component: { type: String, enum: COUPON_COMPONENTS, required: true },
     discountAmount: { type: Number, required: true, min: 0 },
     bookingAmount: { type: Number, required: true, min: 0 },
@@ -24,6 +26,7 @@ const couponRedemptionSchema = new Schema(
 
 couponRedemptionSchema.index({ coupon: 1, status: 1 });
 couponRedemptionSchema.index({ customer: 1, coupon: 1 });
+couponRedemptionSchema.index({ deviceHash: 1, coupon: 1 }, { sparse: true });
 couponRedemptionSchema.index({ status: 1, reservedAt: 1 });
 couponRedemptionSchema.index({ redeemedAt: -1 });
 
@@ -43,3 +46,16 @@ const couponUserUsageSchema = new Schema(
 couponUserUsageSchema.index({ coupon: 1, customer: 1 }, { unique: true });
 
 export const CouponUserUsageModel = model("CouponUserUsage", couponUserUsageSchema);
+
+// The same idea per phone: one device can't collect a coupon on behalf of many accounts.
+const couponDeviceUsageSchema = new Schema(
+  {
+    coupon: { type: Schema.Types.ObjectId, ref: "Coupon", required: true },
+    deviceHash: { type: String, required: true },
+    count: { type: Number, default: 0, min: 0 },
+  },
+  { timestamps: true },
+);
+couponDeviceUsageSchema.index({ coupon: 1, deviceHash: 1 }, { unique: true });
+
+export const CouponDeviceUsageModel = model("CouponDeviceUsage", couponDeviceUsageSchema);

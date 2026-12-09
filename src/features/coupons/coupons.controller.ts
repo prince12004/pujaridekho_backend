@@ -2,12 +2,12 @@ import type { Request, Response } from "express";
 import { z } from "zod";
 import { asyncHandler } from "../../lib/async-handler.js";
 import { sendSuccess } from "../../lib/api-response.js";
-import { resolveClientPlatform } from "../../lib/client-platform.js";
+import { resolveClientDevice, resolveClientPlatform } from "../../lib/client-platform.js";
 import { validateCoupon } from "./coupons.service.js";
-import { evaluateCoupon, hasPriorBooking } from "./coupon-engine.js";
+import { evaluateCoupon, hasPriorBooking, isAppOnlyLimited } from "./coupon-engine.js";
 import { priceBooking } from "../bookings/bookings.service.js";
 import { CouponModel } from "../../models/coupon.model.js";
-import { CouponUserUsageModel } from "../../models/coupon-redemption.model.js";
+import { CouponDeviceUsageModel, CouponUserUsageModel } from "../../models/coupon-redemption.model.js";
 import { getOrCreateSettings } from "../settings/settings.service.js";
 
 const validateSchema = z.object({ code: z.string().min(1), amount: z.number().min(0) });
@@ -36,6 +36,7 @@ export const postQuoteCoupon = asyncHandler(async (req: Request, res: Response) 
     platform: resolveClientPlatform(req),
     parts: { pandit: priced.packagePrice, samagri: priced.samagriCharges, fee: priced.platformFee },
     customerId: req.customer?.id,
+    deviceHash: resolveClientDevice(req),
     categoryId: priced.categoryId,
   });
   sendSuccess(res, {
@@ -58,10 +59,12 @@ export const getAppOffer = asyncHandler(async (req: Request, res: Response) => {
   let eligible: boolean | null = null;
   let reason: string | null = null;
   const platform = resolveClientPlatform(req);
+  const deviceHash = resolveClientDevice(req);
   if (live && req.customer) {
     const used = await CouponUserUsageModel.findOne({ coupon: coupon._id, customer: req.customer.id });
     if (used && used.count >= (coupon.perUserLimit ?? 1)) [eligible, reason] = [false, "You have already used this offer"];
     else if (coupon.firstBookingOnly && (await hasPriorBooking(req.customer.id))) [eligible, reason] = [false, "This offer is for your first booking"];
+    else if (isAppOnlyLimited(coupon) && deviceHash && ((await CouponDeviceUsageModel.findOne({ coupon: coupon._id, deviceHash }))?.count ?? 0) >= (coupon.perUserLimit ?? 1)) [eligible, reason] = [false, "This offer has already been used on this device"];
     else eligible = true;
   }
   // `eligible` is about the customer; `usableHere` is about where they are booking right now.

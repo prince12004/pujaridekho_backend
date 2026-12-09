@@ -52,6 +52,7 @@ const appPromoSchema = z.object({
   locations: z.array(z.enum(PROMO_LOCATIONS)),
   startDate: z.coerce.date().nullable().optional(),
   endDate: z.coerce.date().nullable().optional(),
+  campaignId: z.string().trim().min(1).max(40).optional().default("1"),
   deepLinkScheme: z.string().trim().max(60).regex(/^([a-z][a-z0-9+.-]*:\/\/)?$/i, "Use a link start like pujaridekho://").optional().default(""),
 });
 
