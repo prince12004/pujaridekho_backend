@@ -55,8 +55,9 @@ async function main() {
     created++;
   }
 
-  const existing = await CouponModel.findOne({ code: "APP20" });
-  console.log(`\nAPP20 coupon: ${existing ? "already exists, left as it is" : "will be created (20% off, app only, first booking, once per customer)"}`);
+  // Any coupon already marked as the app offer (or an existing APP20) is left alone: there must be only one.
+  const existing = await CouponModel.findOne({ $or: [{ code: "APP20" }, { isAppOffer: true }] });
+  console.log(`\nAPP20 coupon: ${existing ? `not created, "${existing.code}" already exists` : "will be created (20% off, app only, first booking, once per customer)"}`);
   if (!existing && apply) {
     await CouponModel.create({
       code: "APP20",
