@@ -35,8 +35,8 @@ const appSettingsSchema = new Schema(
 const appPromoSchema = new Schema(
   {
     enabled: { type: Boolean, default: true },
-    title: { type: String, default: "Get FLAT ₹20 OFF!" },
-    description: { type: String, default: "Book your first Puja through the PujariDekho App and enjoy an exclusive ₹20 discount." },
+    title: { type: String, default: "Get 20% OFF!" },
+    description: { type: String, default: "Book your first Puja through the PujariDekho App and enjoy an exclusive 20% discount." },
     imageUrl: { type: String, default: "" },
     googlePlayText: { type: String, default: "Download on Google Play" },
     appStoreText: { type: String, default: "Download on App Store" },

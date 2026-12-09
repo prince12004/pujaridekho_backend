@@ -56,12 +56,12 @@ async function main() {
   }
 
   const existing = await CouponModel.findOne({ code: "APP20" });
-  console.log(`\nAPP20 coupon: ${existing ? "already exists, left as it is" : "will be created (flat ₹20, app only, first booking, once per customer)"}`);
+  console.log(`\nAPP20 coupon: ${existing ? "already exists, left as it is" : "will be created (20% off, app only, first booking, once per customer)"}`);
   if (!existing && apply) {
     await CouponModel.create({
       code: "APP20",
-      description: "Flat ₹20 off your first booking in the PujariDekho app",
-      type: "flat",
+      description: "20% off your first booking in the PujariDekho app",
+      type: "percentage",
       value: 20,
       component: "total",
       platforms: ["android_app", "ios_app"],
