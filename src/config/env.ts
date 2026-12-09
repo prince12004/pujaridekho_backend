@@ -34,6 +34,8 @@ const envSchema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().optional(),
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
+  // Secret the Android / iOS apps send as X-App-Key so the server can tell them from the website.
+  APP_CLIENT_KEY: z.string().optional(),
   WEBSITE_API_KEY: z.string().min(16, "WEBSITE_API_KEY must be at least 16 characters"),
   CRM_JWT_SECRET: z.string().min(16, "CRM_JWT_SECRET must be at least 16 characters").default("pujari-dekho-jwt-secret-2024"),
   CRM_ADMIN_USERNAME: z.string().default("admin"),

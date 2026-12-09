@@ -41,6 +41,20 @@ const appSettingsSchema = z.object({
   updateMessage: z.string().trim().max(300).optional().default(""),
 });
 
+const PROMO_LOCATIONS = ["home", "poojas", "pooja_detail", "checkout", "footer", "popup"] as const;
+const appPromoSchema = z.object({
+  enabled: z.boolean(),
+  title: z.string().trim().max(80),
+  description: z.string().trim().max(240),
+  imageUrl: z.string().trim().max(500).optional().default(""),
+  googlePlayText: z.string().trim().max(40),
+  appStoreText: z.string().trim().max(40),
+  locations: z.array(z.enum(PROMO_LOCATIONS)),
+  startDate: z.coerce.date().nullable().optional(),
+  endDate: z.coerce.date().nullable().optional(),
+  deepLinkScheme: z.string().trim().max(60).regex(/^([a-z][a-z0-9+.-]*:\/\/)?$/i, "Use a link start like pujaridekho://").optional().default(""),
+});
+
 const settingsSchema = z.object({
   siteName: z.string().optional(),
   tagline: z.string().optional(),
@@ -53,6 +67,7 @@ const settingsSchema = z.object({
   maintenanceMode: z.boolean().optional(),
   maintenanceMessage: z.string().optional(),
   app: appSettingsSchema.optional(),
+  appPromo: appPromoSchema.optional(),
   statsOffsets: z
     .object({
       verifiedPandits: z.number().int().min(0).max(100000),

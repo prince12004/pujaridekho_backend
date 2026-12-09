@@ -1,3 +1,4 @@
+import { releaseCouponForBooking } from "../coupons/coupon-engine.js";
 import { CrmInquiryModel } from "../../models/crm-inquiry.model.js";
 import { searchPattern } from "../../lib/search-regex.js";
 import { istDateRange } from "../../lib/ist-range.js";
@@ -534,6 +535,7 @@ export async function resolveCancelRequest(id: string, decision: "approve" | "re
     booking.timeline.push({ status: booking.status, note: note || "Cancellation request rejected", changedBy: adminId as never, changedAt: new Date() });
   }
   await booking.save();
+  if (decision === "approve") await releaseCouponForBooking(booking._id, "booking_cancelled");
   await notifyBookingEvent(booking, decision === "approve" ? "cancel_approved" : "cancel_rejected");
   return booking;
 }
@@ -611,6 +613,7 @@ export async function deleteBooking(id: string) {
     // Pandit-app notifications keep their text but no longer link to the deleted booking.
     PanditNotificationModel.updateMany({ booking: booking._id }, { $set: { booking: null } }),
     releaseEnquiries(booking.bookingId, booking.offlineRequestId),
+    releaseCouponForBooking(booking._id, "booking_deleted"),
   ]);
   return snapshot;
 }

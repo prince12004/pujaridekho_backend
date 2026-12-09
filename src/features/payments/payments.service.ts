@@ -6,6 +6,8 @@ import { env } from "../../config/env.js";
 import { BookingModel } from "../../models/booking.model.js";
 import { OrderModel } from "../../models/order.model.js";
 import { ConsultationModel, CONSULTATION_FEE } from "../../models/consultation.model.js";
+import { logger } from "../../config/logger.js";
+import { redeemCouponForBooking, releaseCouponForBooking } from "../coupons/coupon-engine.js";
 import { clearSiteStatsCache } from "../stats/stats.service.js";
 
 export const ADVANCE_AMOUNT = 99;
@@ -173,6 +175,10 @@ export async function handlePayUCallback(body: PayUCallbackBody) {
       }
       await booking.save();
       if (succeeded) clearSiteStatsCache();
+      // The coupon is only really used once money has arrived; a failed attempt lets it go.
+      await (succeeded ? redeemCouponForBooking(booking._id) : releaseCouponForBooking(booking._id, "payment_failed")).catch((err) =>
+        logger.error("Coupon update after payment failed", { message: err instanceof Error ? err.message : err }),
+      );
 
       await notifyBookingEvent(booking, succeeded ? "payment_received" : "payment_failed", { amount: Number(body.amount) });
     }

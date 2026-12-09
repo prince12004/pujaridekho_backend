@@ -82,6 +82,9 @@ const pricingSchema = new Schema(
     additionalCharges: { type: Number, default: 0 },
     discount: { type: Number, default: 0 },
     couponCode: { type: String },
+    // Money the coupon took off, and which part of the booking it came off.
+    couponDiscount: { type: Number, default: 0 },
+    discountComponent: { type: String, enum: ["total", "pandit", "samagri"] },
     customDiscount: { type: Number, default: 0 },
     marketPrice: { type: Number },
     finalAmount: { type: Number, default: 0 },
@@ -300,6 +303,8 @@ const bookingSchema = new Schema(
     // admin-entered offline booking, while both flow through this same model.
     bookingChannel: { type: String, enum: BOOKING_CHANNELS, required: true, default: "online" },
     bookingSource: { type: String, enum: BOOKING_SOURCES, required: true, default: "website" },
+    // Where the customer booked from (decided by the server, never the request body).
+    bookingPlatform: { type: String, enum: ["website", "android_app", "ios_app"], default: "website" },
     referral: { type: referralSchema },
     createdByAdmin: { type: Schema.Types.ObjectId, ref: "AdminUser", default: null },
 
@@ -336,6 +341,7 @@ bookingSchema.index({ "paymentAttempts.txnid": 1 });
 bookingSchema.index({ pandit: 1 });
 bookingSchema.index({ status: 1, poojaDate: 1 });
 bookingSchema.index({ bookingChannel: 1, bookingSource: 1 });
+bookingSchema.index({ bookingPlatform: 1, createdAt: -1 });
 
 export type BookingDocument = InferSchemaType<typeof bookingSchema>;
 export const BookingModel = model("Booking", bookingSchema);

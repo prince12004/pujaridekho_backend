@@ -10,6 +10,9 @@ import { ADVANCE_AMOUNT } from "../payments/payments.service.js";
 import { resolvePackagePrice } from "../../lib/pooja-pricing.js";
 import { generateReachedOtp } from "../../lib/otp.js";
 import { createBookingWithUniqueId } from "../../lib/booking-id.js";
+import { BookingModel } from "../../models/booking.model.js";
+import type { CouponPlatform } from "../../models/coupon.model.js";
+import { evaluateCoupon, reserveCoupon } from "../coupons/coupon-engine.js";
 import { logger } from "../../config/logger.js";
 import { markCheckoutLeadConverted } from "../leads/leads.service.js";
 
@@ -33,6 +36,7 @@ export interface CreatePublicBookingInput {
   // customer pressed "Book Now", before login. Linked here so the capture is
   // marked converted and no longer listed as an incomplete checkout.
   checkoutLeadId?: string;
+  couponCode?: string;
 }
 
 function formatSlotTimeRange(startTime: string, endTime: string): string {
@@ -68,7 +72,10 @@ async function reserveMuhuratSlot(poojaId: unknown, poojaDate: Date, slotId: str
   return { muhuratId: muhurat._id, slotId: slot._id, timeRange: formatSlotTimeRange(slot.startTime, slot.endTime) };
 }
 
-export async function createPublicBooking(input: CreatePublicBookingInput, customerId: string) {
+export type PricingInput = Pick<CreatePublicBookingInput, "serviceType" | "poojaSlug" | "city" | "selectedSamagri" | "packageName">;
+
+/** Prices a booking from the database. Nothing the browser sends is trusted for money. */
+export async function priceBooking(input: PricingInput) {
   const serviceType = input.serviceType ?? "pooja";
 
   const service =
@@ -98,7 +105,39 @@ export async function createPublicBooking(input: CreatePublicBookingInput, custo
   const packagePrice = selectedPackage ? resolvePackagePrice(selectedPackage, input.city) : service.startingPrice;
 
   const platformFee = ADVANCE_AMOUNT;
-  const finalAmount = packagePrice + samagriCharges + platformFee;
+
+  const category = (service as { category?: { toString(): string } | null }).category;
+  return {
+    service,
+    serviceType,
+    selectedSamagri,
+    selectedPackage,
+    packagePrice,
+    samagriCharges,
+    platformFee,
+    categoryId: category ? category.toString() : null,
+  };
+}
+
+export async function createPublicBooking(
+  input: CreatePublicBookingInput,
+  customerId: string,
+  context: { platform: CouponPlatform } = { platform: "website" },
+) {
+  const { service, serviceType, selectedSamagri, selectedPackage, packagePrice, samagriCharges, platformFee, categoryId } = await priceBooking(input);
+
+  // The coupon is worked out here, from the database, whatever the browser claims.
+  const evaluation = input.couponCode
+    ? await evaluateCoupon({
+        code: input.couponCode,
+        platform: context.platform,
+        parts: { pandit: packagePrice, samagri: samagriCharges, fee: platformFee },
+        customerId,
+        categoryId,
+      })
+    : null;
+  const couponDiscount = evaluation?.discount ?? 0;
+  const finalAmount = packagePrice + samagriCharges + platformFee - couponDiscount;
 
   let poojaTime = input.poojaTime;
   let muhuratSlot: { muhurat: unknown; slotId: unknown } | undefined;
@@ -139,11 +178,13 @@ export async function createPublicBooking(input: CreatePublicBookingInput, custo
         marketPrice: service.marketPrice,
         samagriCharges,
         additionalCharges: platformFee,
+        ...(evaluation ? { couponCode: evaluation.code, couponDiscount, discountComponent: evaluation.component } : {}),
         finalAmount,
       },
       paymentStatus: "unpaid",
       bookingChannel: "online",
       bookingSource: "website",
+      bookingPlatform: context.platform,
       checkoutLead: input.checkoutLeadId && isValidObjectId(input.checkoutLeadId) ? input.checkoutLeadId : null,
       timeline: [{ status: "pending_payment", note: "Booking created by customer on website" }],
       panditExecution: { reachedOtpHash: reachedOtp.hash, reachedOtpPlain: reachedOtp.plain },
@@ -159,6 +200,23 @@ export async function createPublicBooking(input: CreatePublicBookingInput, custo
       ).catch(() => undefined);
     }
     throw err;
+  }
+
+  if (evaluation) {
+    try {
+      await reserveCoupon({ evaluation, bookingId: booking._id, customerId, platform: context.platform });
+    } catch (err) {
+      // Someone else took the last use a moment ago: undo this booking rather than charge the full price.
+      await BookingModel.deleteOne({ _id: booking._id });
+      if (muhuratSlot) {
+        await MuhuratModel.updateOne(
+          { _id: muhuratSlot.muhurat },
+          { $inc: { "slots.$[slot].bookedCount": -1 } },
+          { arrayFilters: [{ "slot._id": muhuratSlot.slotId }] },
+        ).catch(() => undefined);
+      }
+      throw err;
+    }
   }
 
   if (input.checkoutLeadId) {

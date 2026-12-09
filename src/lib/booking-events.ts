@@ -1,3 +1,4 @@
+import { releaseCouponForBooking } from "../features/coupons/coupon-engine.js";
 import { logger } from "../config/logger.js";
 import { FestivalModel } from "../models/festival.model.js";
 import { PanditModel } from "../models/pandit.model.js";
@@ -202,6 +203,8 @@ export function hasStatusNotification(status: string) {
 
 export async function onBookingStatusChange(booking: BookingLike, from: string | null | undefined, to: string) {
   if (from === to) return;
+  // An unpaid booking that is cancelled gives its coupon back (a paid one keeps it used).
+  if (to === "cancelled") await releaseCouponForBooking(String(booking._id), "booking_cancelled").catch(() => undefined);
   const event = STATUS_EVENTS[to];
   if (event) await notifyBookingEvent(booking, event);
 }

@@ -31,6 +31,25 @@ const appSettingsSchema = new Schema(
   { _id: false },
 );
 
+// The "download the app" promotion shown on the website.
+const appPromoSchema = new Schema(
+  {
+    enabled: { type: Boolean, default: true },
+    title: { type: String, default: "Get FLAT ₹20 OFF!" },
+    description: { type: String, default: "Book your first Puja through the PujariDekho App and enjoy an exclusive ₹20 discount." },
+    imageUrl: { type: String, default: "" },
+    googlePlayText: { type: String, default: "Download on Google Play" },
+    appStoreText: { type: String, default: "Download on App Store" },
+    // home, poojas, pooja_detail, checkout, footer, popup
+    locations: { type: [String], default: () => ["home", "poojas", "pooja_detail", "checkout", "footer", "popup"] },
+    startDate: { type: Date },
+    endDate: { type: Date },
+    // e.g. "pujaridekho://" — turns on "Open in app". Needs the app to register the scheme.
+    deepLinkScheme: { type: String, default: "" },
+  },
+  { _id: false },
+);
+
 const settingsSchema = new Schema(
   {
     siteName: { type: String, default: "PujariDekho" },
@@ -46,6 +65,7 @@ const settingsSchema = new Schema(
     // Defaults apply even to the existing settings document, so GET /settings
     // never returns a null "app" object.
     app: { type: appSettingsSchema, default: () => ({}) },
+    appPromo: { type: appPromoSchema, default: () => ({}) },
     // Added on top of the live database counts shown on the homepage / About
     // page. Only use a number you can evidence (e.g. documented offline pujas) —
     // these figures appear in ads and must survive a "show me" request.
