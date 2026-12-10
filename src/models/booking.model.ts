@@ -56,7 +56,8 @@ const packageSnapshotSchema = new Schema(
 // package, quantity and price. `pooja` / `package` on the booking mirror the first entry and
 // pricing.packagePrice is the sum of the subtotals, so everything that reads those still works.
 const pujaItemSchema = new Schema({
-  pooja: { type: Schema.Types.ObjectId, ref: "Pooja", required: true },
+  // Empty for an "Other" puja the admin typed by hand; `name` then holds what was typed.
+  pooja: { type: Schema.Types.ObjectId, ref: "Pooja" },
   // Snapshots, so the booking still reads correctly if the puja or package is later renamed.
   name: { type: String, required: true },
   packageName: { type: String },

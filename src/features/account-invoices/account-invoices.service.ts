@@ -85,6 +85,7 @@ export async function getMyInvoiceDetail(customerId: string, type: "booking" | "
       bookingId: booking.bookingId,
       status: BOOKING_STATUS_LABELS[booking.status] ?? booking.status,
       serviceName:
+        (booking.pujaItems?.length ? booking.pujaItems.map((p) => p.name).join(" + ") : undefined) ??
         (booking.pooja as unknown as { name?: string } | undefined)?.name ??
         (booking.festival as unknown as { name?: string } | undefined)?.name ??
         "Pooja Booking",

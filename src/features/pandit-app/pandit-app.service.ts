@@ -522,7 +522,7 @@ export async function listReviews(panditId: string, opts: { rating?: number; pag
   // Only bookings of this pandit are linked, so a row never opens someone else's booking.
   const bookingIds = reviews.map((r) => r.booking).filter(Boolean);
   const bookings = bookingIds.length
-    ? await BookingModel.find({ _id: { $in: bookingIds }, pandit: panditId }).select("package pooja").populate("pooja", "name").lean()
+    ? await BookingModel.find({ _id: { $in: bookingIds }, pandit: panditId }).select("package pooja pujaItems").populate("pooja", "name").lean()
     : [];
   const byId = new Map(bookings.map((b) => [String(b._id), b]));
 

@@ -86,7 +86,7 @@ function refName(value: unknown): string | null {
 
 /** The puja the customer booked ("Satyanarayan Katha") — not the package ("Basic Katha"). */
 export function pujaNameOf(booking: BookingDoc): string | null {
-  const main = refName(booking.pooja) ?? refName(booking.festival);
+  const main = refName(booking.pooja) ?? refName(booking.festival) ?? booking.pujaItems?.[0]?.name;
   if (!main) return null;
   // Several pujas on one booking read as "A + B" (the pandit needs to know about all of them).
   return joinPujaNames(main, booking);

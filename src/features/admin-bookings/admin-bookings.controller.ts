@@ -91,11 +91,13 @@ const offlineBookingSchema = z.object({
   items: z
     .array(
       z.object({
-        pooja: z.string().min(1, "Select a puja"),
+        pooja: z.string().min(1).optional(),
+        customName: z.string().trim().min(2, "Enter the puja name").max(120, "The puja name is too long").optional(),
         packageName: z.string().optional(),
         quantity: z.number().int().min(1, "Quantity must be at least 1").max(99).optional(),
         unitPrice: z.number().min(0, "Price can't be negative").optional(),
-      }),
+      })
+      .refine((i) => Boolean(i.pooja) !== Boolean(i.customName), { message: "Select a puja, or choose Other and enter its name" }),
     )
     .max(20)
     .optional(),

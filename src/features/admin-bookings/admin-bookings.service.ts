@@ -225,7 +225,9 @@ interface OfflineBookingInput {
 }
 
 export interface PujaItemInput {
-  pooja: string;
+  pooja?: string;
+  /** "Other": a puja that is not in the catalogue. */
+  customName?: string;
   packageName?: string;
   quantity?: number;
   unitPrice?: number;
@@ -239,6 +241,15 @@ async function buildPujaItems(inputs: PujaItemInput[], city?: string) {
   let flags: { samagriIncluded?: boolean; dakshinaIncluded?: boolean } = {};
   for (const [index, input] of inputs.entries()) {
     const label = `Puja ${index + 1}`;
+    if (input.customName) {
+      const name = input.customName.trim().replace(/\s+/g, " ");
+      const quantity = input.quantity ?? 1;
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw ApiError.badRequest(`${name}: quantity must be between 1 and 99`);
+      // There is no catalogue price to fall back on, so the admin has to say what was agreed.
+      if (input.unitPrice === undefined || !(input.unitPrice >= 0)) throw ApiError.badRequest(`${name}: enter the price`);
+      items.push({ pooja: undefined, name, packageName: undefined, quantity, unitPrice: input.unitPrice, listPrice: undefined, subtotal: input.unitPrice * quantity });
+      continue;
+    }
     if (!isValidObjectId(input.pooja)) throw ApiError.badRequest(`${label}: the selected puja is invalid`);
     const pooja = await PoojaModel.findById(input.pooja).select("name status startingPrice packages").lean();
     if (!pooja || pooja.status !== "published") throw ApiError.badRequest(`${label}: the selected puja is not available`);
@@ -319,7 +330,7 @@ export async function createOfflineBooking(input: OfflineBookingInput, adminId: 
     serviceType: input.serviceType,
     pooja: items[0]?.pooja ?? input.pooja,
     festival: input.festival,
-    package: items.length ? { name: items[0].packageName, price: items[0].unitPrice, ...flags } : input.package,
+    package: items.length ? { name: items[0].packageName ?? items[0].name, price: items[0].unitPrice, ...flags } : input.package,
     pujaItems: items,
     offlineRequestId: input.offlineRequestId,
     selectedSamagri: input.selectedSamagri ?? [],

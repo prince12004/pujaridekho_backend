@@ -49,26 +49,26 @@ export async function getReportsOverview() {
     BookingModel.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
     OrderModel.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
     BookingModel.aggregate([
-      { $match: { pooja: { $ne: null } } },
+      // Catalogue pujas and hand-typed ("Other") ones both count.
+      { $match: { $or: [{ pooja: { $ne: null } }, { "pujaItems.0": { $exists: true } }] } },
       // Every puja of a multi-puja booking counts (times its quantity), not just the first.
       {
         $project: {
           lines: {
             $cond: [
               { $gt: [{ $size: { $ifNull: ["$pujaItems", []] } }, 0] },
-              { $map: { input: "$pujaItems", as: "i", in: { pooja: "$$i.pooja", qty: "$$i.quantity" } } },
-              [{ pooja: "$pooja", qty: 1 }],
+              { $map: { input: "$pujaItems", as: "i", in: { pooja: "$$i.pooja", custom: { $cond: [{ $ifNull: ["$$i.pooja", false] }, null, { $toLower: "$$i.name" }] }, label: "$$i.name", qty: "$$i.quantity" } } },
+              [{ pooja: "$pooja", custom: null, label: null, qty: 1 }],
             ],
           },
         },
       },
       { $unwind: "$lines" },
-      { $group: { _id: "$lines.pooja", count: { $sum: "$lines.qty" } } },
+      { $group: { _id: { pooja: "$lines.pooja", custom: "$lines.custom" }, label: { $first: "$lines.label" }, count: { $sum: "$lines.qty" } } },
       { $sort: { count: -1 } },
       { $limit: 5 },
-      { $lookup: { from: "poojas", localField: "_id", foreignField: "_id", as: "pooja" } },
-      { $unwind: "$pooja" },
-      { $project: { _id: 0, name: "$pooja.name", count: 1 } },
+      { $lookup: { from: "poojas", localField: "_id.pooja", foreignField: "_id", as: "pooja" } },
+      { $project: { _id: 0, name: { $ifNull: [{ $first: "$pooja.name" }, "$label"] }, count: 1 } },
     ]),
     OrderModel.aggregate([
       { $unwind: "$items" },
