@@ -9,6 +9,7 @@ import { ConsultationModel, CONSULTATION_FEE } from "../../models/consultation.m
 import { logger } from "../../config/logger.js";
 import { redeemCouponForBooking, releaseCouponForBooking } from "../coupons/coupon-engine.js";
 import { clearSiteStatsCache } from "../stats/stats.service.js";
+import { applyStorePayuResult, PAYU_ENTITY_TYPE as STORE_ORDER_ENTITY } from "../pandit-store/pandit-store.service.js";
 
 export const ADVANCE_AMOUNT = 99;
 
@@ -196,6 +197,9 @@ export async function handlePayUCallback(body: PayUCallbackBody) {
 
       if (succeeded) await notifyOrderEvent(order, "confirmed");
     }
+  } else if ((entityType as string) === STORE_ORDER_ENTITY && entityId) {
+    // Pandit Store order (paid from the pandit app).
+    await applyStorePayuResult(body);
   } else if (entityType === "consultation" && entityId) {
     const consultation = await ConsultationModel.findById(entityId);
     if (consultation) {

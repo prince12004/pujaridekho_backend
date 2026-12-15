@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requirePanditAuth } from "../../middlewares/pandit-auth.js";
 import { paymentProofUpload, upload } from "../../lib/upload.js";
 import { ApiError } from "../../lib/api-error.js";
+import { panditStoreRouter } from "../pandit-store/pandit-store.routes.js";
 import type { NextFunction, Request, Response } from "express";
 import {
   getBookingDetails,
@@ -83,3 +84,6 @@ panditAppRouter.post("/devices/unregister", postDeviceUnregister);
 panditAppRouter.post("/contacts/upload", postContactsUpload);
 panditAppRouter.get("/contacts", getContactsSummary);
 panditAppRouter.delete("/contacts", deleteContacts);
+
+// Pandit Store (catalogue, cart checkout, orders): /pandit/store/*
+panditAppRouter.use("/store", panditStoreRouter);

@@ -47,6 +47,7 @@ import { paymentsRouter } from "../features/payments/payments.routes.js";
 import { bookingsRouter } from "../features/bookings/bookings.routes.js";
 import { settingsRouter } from "../features/settings/settings.routes.js";
 import { statsRouter } from "../features/stats/stats.routes.js";
+import { adminStoreRouter, shopRouter } from "../features/pandit-store/pandit-store.routes.js";
 import { adminTeamRouter, teamRouter } from "../features/team/team.routes.js";
 import { adminSettingsRouter } from "../features/admin-settings/admin-settings.routes.js";
 import { homepageBannerRouter } from "../features/homepage-banner/homepage-banner.routes.js";
@@ -128,6 +129,7 @@ apiRouter.use("/admin/seo-management", adminSeoManagementRouter);
 apiRouter.use("/admin/uploads", adminUploadsRouter);
 apiRouter.use("/admin/push", adminPushRouter);
 apiRouter.use("/admin/team", adminTeamRouter);
+apiRouter.use("/admin/store", adminStoreRouter);
 
 // External CRM app integration — website API key auth, not admin JWT.
 apiRouter.use("/crm", crmRouter);
@@ -176,6 +178,9 @@ apiRouter.use("/customer-auth", customerAuthRouter);
 // Flutter app's ApiEndpoints already hard-codes (profile, bookings, …).
 apiRouter.use("/pandit-auth", panditAuthRouter);
 apiRouter.use("/pandit", panditAppRouter);
+
+// Pandit Store: partner shops hand over pickup orders (own API key, not a pandit/admin login).
+apiRouter.use("/shop", shopRouter);
 
 // Customer Account (My Account dashboard) API — all protected by requireCustomerAuth
 // inside each router, with ownership checks enforced server-side per resource.
