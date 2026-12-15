@@ -7,10 +7,6 @@ import { notifyCustomer } from "./notify-customer.js";
 import { joinPujaNames } from "./booking-pujas.js";
 import { bookingWhen, notifyPandit } from "./notify-pandit.js";
 
-// Customer notifications (in-app + push) for every booking and order event,
-// with the wording agreed with the app team. Links use website paths; the app
-// maps them to its own screens. Never throws — a notification problem must
-// not fail the booking / order operation that triggered it.
 
 export type BookingEvent =
   | "created"
