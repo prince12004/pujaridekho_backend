@@ -14,6 +14,10 @@ const reviewSchema = new Schema(
     comment: { type: String, required: true },
     photos: { type: [String], default: [] },
     status: { type: String, enum: ["pending", "approved", "rejected"], default: "pending" },
+    // "admin" = typed in by staff from feedback the customer gave them (phone, WhatsApp).
+    source: { type: String, enum: ["customer", "admin"], default: "customer" },
+    // Hidden by default so the public reviews API never exposes staff ids.
+    addedBy: { type: Schema.Types.ObjectId, ref: "AdminUser", default: null, select: false },
   },
   { timestamps: true },
 );
