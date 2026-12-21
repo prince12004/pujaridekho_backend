@@ -49,6 +49,8 @@ const panditSchema = new Schema(
     },
     accountStatus: { type: String, enum: ["active", "inactive"], default: "active" },
     featured: { type: Boolean, default: false },
+    // Developer/test pandit: works in the app but is hidden from the public website, sitemap and public counts.
+    isTest: { type: Boolean, default: false },
     // Public listing order set in Admin → Pandits (1 = first). Empty = after all ranked pandits.
     displayOrder: { type: Number, default: null, min: 1 },
     adminNotes: { type: String },

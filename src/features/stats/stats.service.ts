@@ -68,7 +68,7 @@ export async function getSiteStats(): Promise<SiteStats> {
   const [settings, pandits, poojas, families, lastMonth, cities, reviewAgg, testimonialAgg] = await Promise.all([
     getOrCreateSettings(),
     // Same rule as the public pandit list: verified AND active.
-    PanditModel.countDocuments({ verificationStatus: "verified", accountStatus: "active" }),
+    PanditModel.countDocuments({ verificationStatus: "verified", accountStatus: "active", isTest: { $ne: true } }),
     BookingModel.countDocuments(performed),
     BookingModel.distinct("customer", {
       customer: { $ne: null },

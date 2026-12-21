@@ -544,7 +544,7 @@ export async function getSitemapEntries(): Promise<SitemapEntry[]> {
   for (const p of products) entries.push({ path: `/products/${p.slug}`, lastModified: p.updatedAt, changeFrequency: "weekly", priority: 0.5 });
   for (const p of cmsPages) entries.push({ path: `/pages/${p.slug}`, lastModified: p.updatedAt, changeFrequency: "monthly", priority: 0.4 });
   // Public pandit profiles (/pandits/<slug>)
-  const pandits = await PanditModel.find({ accountStatus: "active", verificationStatus: "verified" }).select("fullName updatedAt").lean();
+  const pandits = await PanditModel.find({ accountStatus: "active", verificationStatus: "verified", isTest: { $ne: true } }).select("fullName updatedAt").lean();
   for (const p of pandits) entries.push({ path: `/pandits/${panditSlug(p.fullName)}`, lastModified: p.updatedAt, changeFrequency: "monthly", priority: 0.6 });
   for (const p of seoPages.filter((sp) => isEligible(sp))) {
     entries.push({

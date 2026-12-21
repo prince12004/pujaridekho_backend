@@ -15,7 +15,7 @@ export interface PublicListPanditsQuery {
 // Only these fields are public. Contact details, commission, certificates and
 // account flags stay private (they were previously returned to anyone).
 const PUBLIC_FIELDS = "fullName photo bio experienceYears languages qualifications specializations cities serviceAreas featured rating createdAt";
-const PUBLIC_FILTER = { accountStatus: "active", verificationStatus: "verified" };
+const PUBLIC_FILTER = { accountStatus: "active", verificationStatus: "verified", isTest: { $ne: true } };
 // Bookings are rarely moved to "completed" after the puja, so a puja counts as
 // done when it was assigned to this pandit, its date has passed and it wasn't
 // cancelled or refunded.
