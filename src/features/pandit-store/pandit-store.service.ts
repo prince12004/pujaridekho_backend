@@ -156,11 +156,13 @@ function paymentBlock(order: OrderDoc, pandit: { fullName: string; mobile: strin
   return {
     gateway: "payu",
     mode: env.PAYU_MODE,
-    // PayU's public merchant key (the salt never leaves the server).
+    // PayU's public merchant key (the salt never leaves the server). "key" is PayU's own field name.
+    key: env.PAYU_MERCHANT_KEY,
     key_id: env.PAYU_MERCHANT_KEY,
     gateway_order_id: txnid,
     txnid,
-    amount: order.total,
+    // Must be the exact text that was hashed ("698.00", not 698): PayU re-hashes what the app posts.
+    amount,
     currency: "INR",
     payment_url: PAYU_BASE_URL,
     productinfo: PAYU_PRODUCT_INFO,
