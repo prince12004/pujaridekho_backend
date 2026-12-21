@@ -8,6 +8,7 @@ import { BookingModel, type BookingDocument } from "../../models/booking.model.j
 import { PanditDepositModel } from "../../models/pandit-deposit.model.js";
 import { PanditNotificationModel } from "../../models/pandit-notification.model.js";
 import { PanditDeviceModel } from "../../models/pandit-device.model.js";
+import { env } from "../../config/env.js";
 import { PanditContactModel } from "../../models/pandit-contact.model.js";
 import { MOBILE_REGEX } from "../../lib/validators.js";
 import {
@@ -771,6 +772,19 @@ export function normalizeMobile(raw: unknown): string | null {
 export async function uploadContacts(panditId: string, rawContacts: Record<string, unknown>[]) {
   const pandit = await getOwnedPandit(panditId);
   const own = normalizeMobile(pandit.mobile);
+
+  // Developer/test accounts: accept the upload but save nothing, so the app behaves normally.
+  const blocked = env.CONTACT_UPLOAD_BLOCKED_MOBILES.split(",").map((m) => normalizeMobile(m.trim())).filter(Boolean);
+  if (own && blocked.includes(own)) {
+    return {
+      received: rawContacts.length,
+      saved: 0,
+      duplicates_skipped: 0,
+      invalid_skipped: 0,
+      over_limit_skipped: 0,
+      total_saved: await PanditContactModel.countDocuments({ pandit: panditId }),
+    };
+  }
 
   // Clean + de-duplicate inside the request itself.
   const unique = new Map<string, string>();

@@ -36,6 +36,8 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().optional(),
   // Secret the Android / iOS apps send as X-App-Key so the server can tell them from the website.
   APP_CLIENT_KEY: z.string().optional(),
+  // Developer / test pandit mobiles (comma-separated, 10 digits). Contacts uploaded from these accounts are never saved.
+  CONTACT_UPLOAD_BLOCKED_MOBILES: z.string().default(""),
   // Pandit Store (pickup at a partner shop only): how long a pickup code stays valid.
   STORE_PICKUP_CODE_DAYS: z.coerce.number().int().min(1).default(7),
   WEBSITE_API_KEY: z.string().min(16, "WEBSITE_API_KEY must be at least 16 characters"),

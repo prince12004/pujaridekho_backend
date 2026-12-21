@@ -15,6 +15,19 @@ import { onlinePlatformCollectedOf, remainingCompanyDueOf } from "./pandit-settl
 type PanditDoc = HydratedDocument<PanditDocument>;
 type BookingDoc = HydratedDocument<BookingDocument>;
 
+export function startInstantOf(poojaDate: Date, poojaTime?: string | null): Date | null {
+  const m = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i.exec(poojaTime ?? "");
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const minute = m[2] ? Number(m[2]) : 0;
+  const meridiem = m[3]?.toLowerCase();
+  if (meridiem === "pm" && hour < 12) hour += 12;
+  if (meridiem === "am" && hour === 12) hour = 0;
+  if (hour > 23 || minute > 59) return null;
+  const utcMs = Date.UTC(poojaDate.getUTCFullYear(), poojaDate.getUTCMonth(), poojaDate.getUTCDate(), hour, minute) - 330 * 60_000;
+  return new Date(utcMs);
+}
+
 export function panditCode(pandit: PanditDoc) {
   return `PD-${pandit._id.toString().slice(-6).toUpperCase()}`;
 }
@@ -114,7 +127,7 @@ export function toBookingJson(booking: BookingDoc) {
     // Every puja on the booking (a single entry for ordinary bookings).
     pujas: pujaList,
     booking_date: booking.poojaDate.toISOString(),
-    start_time: booking.poojaDate.toISOString(),
+    start_time: (startInstantOf(booking.poojaDate, booking.poojaTime) ?? booking.poojaDate).toISOString(),
     expected_duration_minutes: 90,
     special_instructions: booking.specialInstructions ?? "",
     customer_name: customer.name ?? "Customer",
