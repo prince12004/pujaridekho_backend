@@ -86,18 +86,22 @@ export async function priceBooking(input: PricingInput) {
         }>("samagriTemplate");
   if (!service) throw ApiError.badRequest(`Selected ${serviceType} is not available`);
 
-  const samagriCatalogue: { name: string; price: number }[] =
+  const samagriCatalogue: { name: string; price: number; forPackages?: string[] | null }[] =
     serviceType === "festival"
       ? (service as { samagri: { name: string; price: number }[] }).samagri.map((item) => ({
           name: item.name,
           price: item.price,
         }))
       : ((service as { samagriTemplate: SamagriTemplateDocument | null }).samagriTemplate?.includedItems ?? []).map(
-          (item) => ({ name: item.itemName, price: item.estimatedPrice }),
+          (item) => ({ name: item.itemName, price: item.estimatedPrice, forPackages: item.forPackages }),
         );
 
   const requestedNames = new Set((input.selectedSamagri ?? []).map((item) => item.name));
-  const selectedSamagri = samagriCatalogue.filter((item) => requestedNames.has(item.name));
+  // Items tied to specific packages (e.g. Havan items) only count when that package is chosen.
+  const selectedSamagri = samagriCatalogue
+    .filter((item) => requestedNames.has(item.name))
+    .filter((item) => !item.forPackages?.length || (input.packageName ? item.forPackages.includes(input.packageName) : false))
+    .map(({ name, price }) => ({ name, price }));
   const samagriCharges = selectedSamagri.reduce((sum, item) => sum + item.price, 0);
 
   const packages = (service as { packages?: { name: string; price: number; salePrice?: number; samagriIncluded?: boolean; dakshinaIncluded?: boolean; cityPrices?: { city: string; price: number }[] }[] }).packages ?? [];

@@ -23,6 +23,8 @@ const includedItemSchema = new Schema(
     category: { type: String },
     arrangedBy: { type: String, default: "PujariDekho" },
     required: { type: Boolean, default: true },
+    // Package names this item belongs to (e.g. ["Katha with Havan"]). Empty/missing = every package.
+    forPackages: { type: [String], default: undefined },
     // Photo shown next to the item in the "Include Samagri" list.
     image: { type: String, trim: true, default: "" },
   },

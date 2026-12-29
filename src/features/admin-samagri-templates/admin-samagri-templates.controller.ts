@@ -20,6 +20,7 @@ const includedItemSchema = z.object({
   category: z.string().optional(),
   arrangedBy: z.string().optional(),
   required: z.boolean().optional(),
+  forPackages: z.array(z.string().min(1)).optional(),
   image: z
     .string()
     .trim()
