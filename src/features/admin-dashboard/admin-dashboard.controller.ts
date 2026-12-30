@@ -88,10 +88,12 @@ async function countRecentInquiries(since: Date): Promise<number> {
 export const getSidebarCounts = asyncHandler(async (req: Request, res: Response) => {
   const perms = req.admin!.permissions;
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const [bookings, enquiries, homeLeads] = await Promise.all([
+  const [bookings, enquiries, homeLeads, awaitingPayment] = await Promise.all([
     roleHasPermission(perms, PERMISSIONS.BOOKINGS_VIEW) ? BookingModel.countDocuments({ createdAt: { $gte: since } }) : null,
     roleHasPermission(perms, PERMISSIONS.CRM_VIEW) ? countRecentInquiries(since) : null,
     roleHasPermission(perms, PERMISSIONS.CONSULTATIONS_MANAGE) ? HomeLeadModel.countDocuments({ createdAt: { $gte: since } }) : null,
+    // Not limited to 24 hours: every online checkout still waiting for its payment.
+    roleHasPermission(perms, PERMISSIONS.BOOKINGS_VIEW) ? BookingModel.countDocuments({ status: "pending_payment", paymentStatus: "unpaid" }) : null,
   ]);
-  sendSuccess(res, { since: since.toISOString(), bookings, enquiries, homeLeads });
+  sendSuccess(res, { since: since.toISOString(), bookings, enquiries, homeLeads, awaitingPayment });
 });
