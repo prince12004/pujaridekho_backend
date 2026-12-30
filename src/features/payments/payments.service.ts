@@ -5,6 +5,7 @@ import { notifyCustomer } from "../../lib/notify-customer.js";
 import { env } from "../../config/env.js";
 import { BookingModel } from "../../models/booking.model.js";
 import { OrderModel } from "../../models/order.model.js";
+import { PoojaModel } from "../../models/pooja.model.js";
 import { ConsultationModel, CONSULTATION_FEE } from "../../models/consultation.model.js";
 import { logger } from "../../config/logger.js";
 import { redeemCouponForBooking, releaseCouponForBooking } from "../coupons/coupon-engine.js";
@@ -26,11 +27,18 @@ export interface InitiatePaymentInput {
 
 async function assertValidAmount(entityType: PaymentEntityType, entityId: string, amount: number) {
   let fullAmount: number;
+  // Part-payment ("₹99 now, rest later") only exists for bookings that carry the booking fee.
+  let advanceAllowed = true;
 
   if (entityType === "booking") {
     const booking = await BookingModel.findById(entityId);
     if (!booking) throw ApiError.notFound("booking not found");
     fullAmount = booking.pricing?.finalAmount ?? 0;
+    // Only a puja that sets its own booking fee to 0 is full-payment only; every other booking keeps the ₹99 part-payment.
+    if (booking.pooja) {
+      const fee = (await PoojaModel.findById(booking.pooja).select("bookingFee").lean())?.bookingFee;
+      advanceAllowed = !(typeof fee === "number" && fee === 0);
+    }
   } else if (entityType === "order") {
     const order = await OrderModel.findById(entityId);
     if (!order) throw ApiError.notFound("order not found");
@@ -41,10 +49,14 @@ async function assertValidAmount(entityType: PaymentEntityType, entityId: string
     fullAmount = consultation.fee ?? CONSULTATION_FEE;
   }
 
-  const isAdvance = Math.abs(amount - ADVANCE_AMOUNT) < 0.01;
+  const isAdvance = advanceAllowed && Math.abs(amount - ADVANCE_AMOUNT) < 0.01;
   const isFull = Math.abs(amount - fullAmount) < 0.01;
   if (!isAdvance && !isFull) {
-    throw ApiError.badRequest(`Amount must be either the ₹${ADVANCE_AMOUNT} advance or the full ₹${fullAmount}`);
+    throw ApiError.badRequest(
+      advanceAllowed
+        ? `Amount must be either the ₹${ADVANCE_AMOUNT} advance or the full ₹${fullAmount}`
+        : `Amount must be the full ₹${fullAmount}`,
+    );
   }
 }
 

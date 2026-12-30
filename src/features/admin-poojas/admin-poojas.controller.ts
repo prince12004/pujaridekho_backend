@@ -49,6 +49,7 @@ const poojaSchema = z.object({
   tags: z.array(z.string()).optional(),
   duration: z.string().optional(),
   startingPrice: z.number().min(0),
+  bookingFee: z.number().min(0).nullable().optional(),
   marketPrice: z.number().min(0).optional(),
   benefits: z.array(z.string()).optional(),
   importance: z.string().optional(),

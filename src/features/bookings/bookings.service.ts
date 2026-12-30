@@ -108,7 +108,9 @@ export async function priceBooking(input: PricingInput) {
   const selectedPackage = input.packageName ? packages.find((p) => p.name === input.packageName) : undefined;
   const packagePrice = selectedPackage ? resolvePackagePrice(selectedPackage, input.city) : service.startingPrice;
 
-  const platformFee = ADVANCE_AMOUNT;
+  // Most pujas carry the standard booking fee; a puja can set its own (0 = none).
+  const ownFee = (service as { bookingFee?: number | null }).bookingFee;
+  const platformFee = typeof ownFee === "number" ? ownFee : ADVANCE_AMOUNT;
 
   const category = (service as { category?: { toString(): string } | null }).category;
   return {

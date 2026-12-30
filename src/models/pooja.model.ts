@@ -42,6 +42,8 @@ const poojaSchema = new Schema(
     tags: { type: [String], default: [] },
     duration: { type: String },
     startingPrice: { type: Number, required: true, min: 0 },
+    // Booking fee for this puja. Leave empty for the standard fee (ADVANCE_AMOUNT); 0 = no fee.
+    bookingFee: { type: Number, min: 0 },
     marketPrice: { type: Number, min: 0 },
     benefits: { type: [String], default: [] },
     importance: { type: String },
