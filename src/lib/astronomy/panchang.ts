@@ -1,5 +1,5 @@
 // an export named 'default'"). Use the namespace import instead.
-import * as Astronomy from "astronomy-engine";
+import { Astronomy } from "./engine.js";
 import { getLahiriAyanamsaDegrees, normalizeDegrees } from "./ayanamsa.js";
 import { getNakshatra, getRashi } from "./zodiac.js";
 

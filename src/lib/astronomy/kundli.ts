@@ -1,7 +1,7 @@
 // astronomy-engine's ESM build has no default export; a default import
 // crashes under Node's native ESM loader in production ("does not provide
 // an export named 'default'"). Use the namespace import instead.
-import * as Astronomy from "astronomy-engine";
+import { Astronomy } from "./engine.js";
 import type { AstroTime } from "astronomy-engine";
 import { getLahiriAyanamsaDegrees, normalizeDegrees } from "./ayanamsa.js";
 import { getNakshatra, getRashi } from "./zodiac.js";
